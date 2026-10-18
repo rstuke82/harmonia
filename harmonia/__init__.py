@@ -1,6 +1,6 @@
 """Harmonia package."""
 
-__version__ = "1.0.0.108"
-__build__ = "108"
+__version__ = "1.0.0.109"
+__build__ = "109"
 __release_channel__ = "beta"
-__release_name__ = "Harmonia 1.0.0.108 · Beta"
+__release_name__ = "Harmonia 1.0.0.109 · Beta"

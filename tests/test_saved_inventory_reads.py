@@ -21,7 +21,10 @@ class SavedInventoryReads(unittest.TestCase):
         self.client.base_url = "http://plex"
         self.client.music_library_key = "1"
         self.client.headers = {"X-Plex-Token": "owner", "Accept": "application/json"}
-        self.config = SimpleNamespace(repository=self.repo)
+        self.config = SimpleNamespace(
+            repository=self.repo,
+            config={"plex": {"url": "http://plex", "token": "secret", "music_library_key": "1"}},
+        )
         library_cache.invalidate()
 
     def publish(self, rows):
@@ -99,6 +102,7 @@ class SavedInventoryReads(unittest.TestCase):
             plex_images.serve(self.config, "/thumb/2")
             self.assertEqual(get.call_count, 2)
             self.client.headers = {"X-Plex-Token": "member"}
+            self.config.config["plex"]["token"] = "member"
             plex_images.serve(self.config, "/thumb/1")
             self.assertEqual(get.call_count, 3)
 

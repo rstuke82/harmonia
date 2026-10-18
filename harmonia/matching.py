@@ -1230,15 +1230,9 @@ class Matcher:
         if strong:
             scored = strong
         else:
-            # Preserve the full fuzzy fallback and its original tie order.
-            scored = []
-            for index, plex_track in enumerate(plex_library):
-                details = pre_scored.get(index)
-                if details is None:
-                    if cls._recording_version_mismatch(source_track, plex_track):
-                        continue
-                    details = cls.score_candidate(source_track, plex_track)
-                scored.append((details, plex_track))
+            from .matching_search import fallback
+
+            scored = fallback(cls, source_track, plex_library, pre_scored)
 
         if not scored:
             return None

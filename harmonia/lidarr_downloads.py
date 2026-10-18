@@ -272,6 +272,61 @@ def describe(item):
     }
 
 
+def status_poll_due(repo, cfg):
+    """Fast polling for unfinished imports, slow reconciliation for idle history."""
+    server = server_id(cfg)
+    records = [
+        r
+        for r in repo.load("lidarr_requests").values()
+        if r.get("server") == server and (r.get("lidarr_id") or r.get("status") == "not_in_lidarr")
+    ]
+    if not records:
+        return False
+    with repo.connect() as db:
+        if db.execute(
+            "SELECT 1 FROM jobs WHERE action='request_status' AND status IN ('queued','running','cancelling') LIMIT 1"
+        ).fetchone():
+            return False
+        previous = db.execute(
+            "SELECT finished_at FROM jobs WHERE action='request_status' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1"
+        ).fetchone()
+    from datetime import datetime
+
+    def unfinished(record):
+        status = str(record.get("download_status") or "").casefold()
+        if record.get("finalize_status") in ("queued", "running", "awaiting_plex") or record.get(
+            "downloads"
+        ):
+            return True
+        if status in {"imported into lidarr", "cancelled", "search failed", "not found in lidarr"}:
+            return False
+        return record.get("status") == "search_pending" or status in {
+            "searching",
+            "downloading",
+            "importing",
+            "waiting for download",
+        }
+
+    active = any(unfinished(r) for r in records)
+    interval = 30 if active else 900
+    if not previous:
+        return True
+    try:
+        finished = datetime.fromisoformat(previous[0]).timestamp()
+        # Webhooks and explicit re-searches should not wait for idle reconciliation.
+        latest = max(
+            (
+                float(r.get(field) or 0)
+                for r in records
+                for field in ("webhook_checked_at", "updated_at", "at")
+            ),
+            default=0,
+        )
+        return latest > finished or time.time() - finished >= interval
+    except (ValueError, TypeError):
+        return True
+
+
 def snapshot(repo, cfg, force=False):
     from .lidarr import Client
     from .api import _record_log

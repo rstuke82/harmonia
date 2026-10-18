@@ -5,6 +5,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from . import network
+from .metadata_http import get as metadata_get
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
@@ -44,7 +45,7 @@ def _safe_images(rows):
     )
 
 
-def lookup(repo, kind, mbid, force=False):
+def lookup(repo, kind, mbid, force=False, *, reuse_missing=False):
     if kind not in ("artist", "album"):
         raise ValueError("Unsupported Fanart.tv lookup type.")
     try:
@@ -55,8 +56,12 @@ def lookup(repo, kind, mbid, force=False):
     if not keys["api_key"] and not keys["client_key"]:
         raise HTTPException(409, "Configure a Fanart.tv API key in Metadata Sources first.")
     cache_key = kind + ":" + identifier
-    saved = repo.load("fanart_cache").get(cache_key, {})
-    if not force and saved and time.time() - float(saved.get("checked_at", 0)) < CACHE_SECONDS:
+    saved = repo.load_one("fanart_cache", cache_key, {})
+    if (
+        saved
+        and (not force or (reuse_missing and (saved.get("unavailable") or not saved.get("data"))))
+        and time.time() - float(saved.get("checked_at", 0)) < CACHE_SECONDS
+    ):
         return saved.get("data", {})
     headers = {"Accept": "application/json", "User-Agent": "Harmonia/1.0"}
     if keys["api_key"]:
@@ -65,11 +70,16 @@ def lookup(repo, kind, mbid, force=False):
         headers["client-key"] = keys["client_key"]
     path = "/music/" + identifier if kind == "artist" else "/music/albums/" + identifier
     try:
-        response = network.get(
-            BASE_URL + path, headers=headers, timeout=(5, 25), allow_redirects=False
+        response = metadata_get(
+            BASE_URL + path,
+            headers=headers,
+            timeout=(5, 25),
+            allow_redirects=False,
+            _quiet_statuses=(404,),
         )
-        if response.status_code == 404:
-            data = {}
+        unavailable = response.status_code == 404
+        if unavailable:
+            data = saved.get("data", {})
         else:
             response.raise_for_status()
             data = response.json()
@@ -89,7 +99,12 @@ def lookup(repo, kind, mbid, force=False):
         raise HTTPException(502, detail) from None
     from .lidarr import state_put
 
-    state_put(repo, "fanart_cache", cache_key, {"checked_at": time.time(), "data": data})
+    state_put(
+        repo,
+        "fanart_cache",
+        cache_key,
+        {"checked_at": time.time(), "data": data, "unavailable": unavailable},
+    )
     repo.add_log(
         "INFO",
         "Fanart.tv",
@@ -99,7 +114,7 @@ def lookup(repo, kind, mbid, force=False):
 
 
 def cached(repo, kind, mbid):
-    return repo.load("fanart_cache").get(kind + ":" + str(mbid).casefold(), {}).get("data", {})
+    return repo.load_one("fanart_cache", kind + ":" + str(mbid).casefold(), {}).get("data", {})
 
 
 def artist_images(data, kind):

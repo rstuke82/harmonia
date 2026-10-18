@@ -400,15 +400,11 @@ def tick(store):
         queue_plex_rechecks(store)
         from .lidarr import config
 
-        if config(store.repository).get("enabled") and config(store.repository).get("url"):
-            with store.repository.connect() as db:
-                exists = db.execute(
-                    "SELECT 1 FROM state WHERE namespace='lidarr_requests' LIMIT 1"
-                ).fetchone()
-                busy = db.execute(
-                    "SELECT 1 FROM jobs WHERE action='request_status' AND status IN ('queued','running','cancelling') LIMIT 1"
-                ).fetchone()
-            if exists and not busy:
+        cfg = config(store.repository)
+        if cfg.get("enabled") and cfg.get("url"):
+            from .lidarr_downloads import status_poll_due
+
+            if status_poll_due(store.repository, cfg):
                 store.enqueue("request_status", {})
 
 

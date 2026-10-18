@@ -145,9 +145,7 @@ class ResponsiveActivity(unittest.TestCase):
         ]
         with patch.object(Matcher, "score_candidate", wraps=Matcher.score_candidate) as score:
             self.assertIsNone(Matcher._match_catalog_track(source, rows))
-        self.assertEqual(
-            score.call_count, len(rows), "No strong identities must retain full fallback"
-        )
+        self.assertEqual(score.call_count, 0, "Impossible confidence bounds avoid full scoring")
         feature = {
             "title": "Sun and Shine (feat. Eric Rachmany)",
             "artist": "HIRIE",
@@ -209,7 +207,8 @@ class ReusedMatchingIndex(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             repo = Repository(Path(folder))
             config = SimpleNamespace(
-                repository=repo, config={"plex": {"url": "http://plex", "music_library_key": "1"}}
+                repository=Repository(Path(folder) / "users" / "2"),
+                config={"plex": {"url": "http://plex", "music_library_key": "1"}},
             )
             plex = {
                 "plex_id": "p",
@@ -240,7 +239,9 @@ class ReusedMatchingIndex(unittest.TestCase):
             ):
                 first = track_bridge.context(config, [plex])
                 first["resolved"]["private"] = {"value": True}
-                repo.put("catalog_source_matches", first["scope"], {"fresh": {"value": True}})
+                config.repository.put(
+                    "catalog_source_matches", first["scope"], {"fresh": {"value": True}}
+                )
                 second = track_bridge.context(config, [plex])
                 self.assertEqual(link.call_count, 1)
                 self.assertEqual(second["resolved"], {})

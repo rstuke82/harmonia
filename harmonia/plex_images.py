@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import threading
+import weakref
 import time
 from pathlib import Path
 from . import network
@@ -14,9 +15,10 @@ _lock = threading.RLock()
 _LIMIT = 128 * 1024 * 1024
 _missing = {}
 _generation = 0
+_loading = weakref.WeakValueDictionary()
 
 
-def invalidate(repo):
+def invalidate(repo, path_prefix=None):
     """Explicit artwork choices retire cached bytes, including unchanged URLs."""
     global _generation
     folder = Path(repo.directory) / "plex-image-cache"
@@ -24,7 +26,18 @@ def invalidate(repo):
         _generation += 1
         if folder.exists():
             for file in folder.iterdir():
-                if file.suffix in (".bin", ".json"):
+                if path_prefix:
+                    if file.suffix != ".json":
+                        continue
+                    try:
+                        path = json.loads(file.read_text()).get("path", "")
+                    except (OSError, ValueError, TypeError):
+                        continue
+                    if not (path == path_prefix or path.startswith(path_prefix + "/")):
+                        continue
+                    file.with_suffix(".bin").unlink(missing_ok=True)
+                    file.unlink(missing_ok=True)
+                elif file.suffix in (".bin", ".json"):
                     file.unlink(missing_ok=True)
         _missing.clear()
 
@@ -124,12 +137,31 @@ def _recover(config, client, path):
 def serve(config, path):
     if not str(path).startswith("/") or str(path).startswith("//"):
         raise HTTPException(404, "Plex image unavailable")
+    from .diagnostics import validate_plex_config
+
+    settings = validate_plex_config(config)
+    # Match inventory.identity without constructing a client or doing /identity I/O.
+    headers = {"X-Plex-Token": settings["token"], "Accept": "application/json"}
+    identity = hashlib.sha256(
+        repr(
+            (
+                settings["url"].rstrip("/"),
+                str(settings["music_library_key"]).strip(),
+                sorted(headers.items()),
+            )
+        ).encode()
+    ).hexdigest()
+    key = hashlib.sha256((identity + "\0" + path).encode()).hexdigest()
+    with _lock:
+        loading = _loading.setdefault((str(config.repository.directory), key), threading.Lock())
+    with loading:
+        return _serve(config, path, key)
+
+
+def _serve(config, path, key):
     from .api import _health_plex
-    from .inventory import identity
     from .image_download import download
 
-    client = _health_plex(config)
-    key = hashlib.sha256((identity(client) + "\0" + path).encode()).hexdigest()
     folder = Path(config.repository.directory) / "plex-image-cache"
     target = folder / (key + ".json")
     with _lock:
@@ -147,6 +179,7 @@ def serve(config, path):
                 )
         except (OSError, ValueError, KeyError, TypeError):
             pass
+    client = _health_plex(config)
     try:
         try:
             response = download(

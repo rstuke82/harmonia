@@ -22,3 +22,5 @@
 - [ ] **Observed background contention.** Build 107 deployment shows a 45.07s full Library build (8.23s thread CPU), an 18.43s linking build (1.49s CPU), slow SQLite executions with little thread CPU, and job polling dropping from 1–3s to 0.09s after health completion. Isolate CPU scheduling/GIL pressure from actual database/file I/O waits before changing locking.
 
 - [x] **Repeat-copy API keys and clear historical alerts.** Retain newly generated keys for the owning browser session and add bulk acknowledgement in Job history. Implemented in build 108.
+
+- [x] **Reduce repeated background work.** Adaptive request polling, cache-first artwork, scoped miss caches, exact bounded fallback ranking, optional metadata handling and targeted state saves implemented in build 109. Verify idle/active timings on the deployment. Historical job failures remain in History.

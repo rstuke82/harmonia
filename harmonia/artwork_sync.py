@@ -243,7 +243,7 @@ def apply(config, target, ident, kind, url, provider):
                 )
         from .plex_images import invalidate as invalidate_images
 
-        invalidate_images(repo)
+        invalidate_images(repo, f"/library/metadata/{rating}/{field}")
     from .library import invalidate
 
     invalidate()

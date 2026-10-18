@@ -22,33 +22,18 @@ function nav(jobs,page='discover'){
 }
 const failure=(id='failed-job',finished_at='2026-10-16T10:00:00Z',status='failed')=>({id,action:'sync',status,finished_at});
 let jobs=[failure()];let button=nav(jobs,'activity');
-assert.match(button.props['aria-label'],/Previous job failed/);assert.doesNotMatch(button.props['aria-label'],/Needs attention/);
-assert.equal(Object.keys(values).length,0,'Opening generic Activity does not acknowledge failures');
-button.props.onClick();assert.equal(hash,'activity/failed-job');assert.equal(Object.keys(values).length,0,'Navigation alone does not acknowledge an unloaded job');
-review.exports.markJobReviewed(jobs[0]);button=nav(jobs);assert.equal(button.props['aria-label'],'Jobs: No activity');
-// Each job is independent, including failures with exactly the same finish time.
-jobs=[failure('other'),failure()];button=nav(jobs);assert.match(button.props['aria-label'],/Previous job failed/);button.props.onClick();assert.equal(hash,'activity/other');
-for(const [status,result,label] of [['interrupted',null,'Previous job interrupted'],['completed',{partial_success:true},'Previous job partially completed']]){
- button=nav([{...failure(status),status,result}]);assert.match(button.props['aria-label'],new RegExp(label));
+assert.equal(button.props['aria-label'],'Jobs: No activity');button.props.onClick();assert.equal(hash,'activity');
+for(const status of ['failed','interrupted','completed']){
+ button=nav([{...failure(status),status,result:{partial_success:true}}]);assert.equal(button.props['aria-label'],'Jobs: No activity');
 }
-for(const action of ['prepare_views','request_status'])assert.equal(nav([{...failure(action),action}]).props['aria-label'],'Jobs: No activity');
 button=nav([{id:'running',action:'sync',status:'running'},failure('other')]);assert.equal(button.props['aria-label'],'Jobs: sync');button.props.onClick();assert.equal(hash,'activity/running');
 button=nav([{id:'queued',action:'sync',status:'queued'},failure('other')]);
 const badge=button.props.children.find(node=>node?.props?.className?.includes('queued-count'));assert.equal(badge.props.children,1);button.props.onClick();assert.equal(hash,'activity/queued');
-values['bridge-account-id']='second-account';state=undefined;assert.match(nav([failure()]).props['aria-label'],/Previous job failed/);
-values['harmonia-job-reviews:second-account']='broken';assert.equal(Object.keys(review.exports.reviewedJobs()).length,0);
-storageBlocked=true;state=undefined;button=nav([failure('blocked-storage')]);review.exports.markJobReviewed(failure('blocked-storage'));assert.equal(nav([failure('blocked-storage')]).props['aria-label'],'Jobs: No activity');storageBlocked=false;
-// Clear the full alert backlog in one event; retain account isolation and new failures.
-values['bridge-account-id']='batch-account';state=undefined;
+values['bridge-account-id']='batch-account';
 const backlog=Array.from({length:250},(_,i)=>failure('backlog-'+i));
-assert.match(nav(backlog).props['aria-label'],/Previous job failed/);
 review.exports.markJobsReviewed([...backlog,{id:'active',status:'running',finished_at:backlog[0].finished_at}]);
-assert.equal(nav(backlog).props['aria-label'],'Jobs: No activity');
-assert.equal(Object.keys(review.exports.reviewedJobs()).length,250);
-assert.equal(review.exports.reviewedJobs().active,undefined);
-state=undefined;assert.equal(nav(backlog).props['aria-label'],'Jobs: No activity','Clear survives reload');
-assert.match(nav([failure('new-failure'),...backlog]).props['aria-label'],/Previous job failed/);
-values['bridge-account-id']='other-batch-account';state=undefined;assert.match(nav(backlog).props['aria-label'],/Previous job failed/);
+assert.equal(Object.keys(review.exports.reviewedJobs()).length,250);assert.equal(review.exports.reviewedJobs().active,undefined);
+values['bridge-account-id']='other-account';assert.equal(Object.keys(review.exports.reviewedJobs()).length,0);
 // Run the actual Activity acknowledgement effect with loaded, failed, collapsed, and loading detail states.
 function acknowledgement({detail=null,error='',open=true}={}){
  const job=failure('details');let effects=[],i=0,marked=[];

@@ -5,6 +5,9 @@ import functools
 import hashlib
 import posixpath
 import time
+import json
+import threading
+from collections import OrderedDict
 from collections import defaultdict
 
 _UNSET = object()
@@ -144,6 +147,9 @@ def context(config, plex, album_id=None, inventory=None):
         "resolved": {},
         "source_links": config.repository.load("catalog_source_matches").get(scope, {}),
         "pending": time.time() - inventory.get("checked_at", 0) > 86400,
+        "_plex_snapshot": plex,
+        "_negative_matches": OrderedDict(),
+        "_negative_lock": threading.Lock(),
     }
 
 
@@ -233,6 +239,53 @@ def duration_recording(source, candidates):
 
 
 def match(cls, source, plex, mapping=None):
+    ctx = _context.get()
+    if ctx is _UNSET:
+        from .config import Config
+
+        token = _context.set(context(Config(read_only=True, namespaces=[]), plex))
+        try:
+            return match(cls, source, plex, mapping)
+        finally:
+            _context.reset(token)
+    source_id = hashlib.sha256(repr(identity(source)).encode()).hexdigest()
+    aliases = cls._alias_context.get()
+    signature = json.dumps(
+        [
+            source,
+            aliases if aliases is not None else cls.ARTIST_ALIAS_LOOKUP,
+            (ctx or {}).get("source_links", {}).get(source_id),
+            cls.__qualname__,
+            cls.MATCH_THRESHOLD,
+        ],
+        sort_keys=True,
+        default=str,
+    )
+    cache = (ctx or {}).get("_negative_matches")
+    lock = (ctx or {}).get("_negative_lock")
+    eligible = (
+        cache is not None
+        and lock is not None
+        and ctx.get("_plex_snapshot") is plex
+        and not ctx.get("pending")
+        and not (mapping and f"{source['title']}|{source['artist']}" in mapping)
+    )
+    if eligible:
+        with lock:
+            if signature in cache:
+                cache.move_to_end(signature)
+                return None
+    result = _match(cls, source, plex, mapping)
+    if eligible and result is None:
+        with lock:
+            cache[signature] = True
+            cache.move_to_end(signature)
+            while len(cache) > 512:
+                cache.popitem(last=False)
+    return result
+
+
+def _match(cls, source, plex, mapping=None):
     key = f"{source['title']}|{source['artist']}"
     if mapping and key in mapping:
         saved = next((p for p in plex if str(p.get("plex_id")) == str(mapping[key])), None)

@@ -145,7 +145,7 @@ def refresh_metadata(payload):
 
             if fanart_configured(root_repository()):
                 jobs.progress("Refreshing Fanart.tv artwork for " + artist["name"])
-                fanart_lookup(root_repository(), "artist", artist_mbid, True)
+                fanart_lookup(root_repository(), "artist", artist_mbid, True, reuse_missing=True)
     except Exception as exc:
         provider_failures.append("Fanart.tv")
         jobs.output(f"Fanart.tv artwork was not refreshed: {exc}")
@@ -160,46 +160,57 @@ def refresh_metadata(payload):
             info = lastfm(
                 "artist.getInfo", artist=artist["name"], mbid=artist_mbid, autocorrect=1
             ).get("artist", {})
-            import re
-            import html
+            if not info:
+                jobs.output("Last.fm artist metadata is unavailable; keeping saved metadata.")
+            else:
+                import re
+                import html
 
-            summary = html.unescape(re.sub(r"<[^>]+>", " ", info.get("bio", {}).get("summary", "")))
-            summary = re.sub(
-                r"\s+", " ", re.sub(r"Read more on Last\.fm.*$", "", summary, flags=re.I)
-            ).strip()
-            popular = []
-            if "lastfm" in metadata_order(wanted, "popular_tracks"):
-                top = lastfm(
-                    "artist.getTopTracks",
-                    artist=artist["name"],
-                    mbid=artist_mbid,
-                    autocorrect=1,
-                    limit=10,
+                summary = html.unescape(
+                    re.sub(r"<[^>]+>", " ", info.get("bio", {}).get("summary", ""))
                 )
-                popular = [
-                    {
-                        "name": t.get("name", ""),
-                        "playcount": int(t.get("playcount") or 0),
-                        "listeners": int(t.get("listeners") or 0),
-                        "url": t.get("url", ""),
-                    }
-                    for t in top.get("toptracks", {}).get("track", [])
-                    if t.get("name")
-                ]
-            put(
-                "library_lastfm_artist_metadata",
-                artist_mbid,
-                {
-                    "description": summary,
-                    "genres": [
-                        t.get("name", "")
-                        for t in info.get("tags", {}).get("tag", [])
+                summary = re.sub(
+                    r"\s+", " ", re.sub(r"Read more on Last\.fm.*$", "", summary, flags=re.I)
+                ).strip()
+                popular = []
+                if "lastfm" in metadata_order(wanted, "popular_tracks"):
+                    top = lastfm(
+                        "artist.getTopTracks",
+                        artist=artist["name"],
+                        mbid=artist_mbid,
+                        autocorrect=1,
+                        limit=10,
+                    )
+                    popular = [
+                        {
+                            "name": t.get("name", ""),
+                            "playcount": int(t.get("playcount") or 0),
+                            "listeners": int(t.get("listeners") or 0),
+                            "url": t.get("url", ""),
+                        }
+                        for t in top.get("toptracks", {}).get("track", [])
                         if t.get("name")
-                    ],
-                    "url": info.get("url", ""),
-                    "popular_tracks": popular,
-                },
-            )
+                    ]
+                    if not top:
+                        popular = (
+                            root_repository()
+                            .load_one("library_lastfm_artist_metadata", artist_mbid, {})
+                            .get("popular_tracks", [])
+                        )
+                put(
+                    "library_lastfm_artist_metadata",
+                    artist_mbid,
+                    {
+                        "description": summary,
+                        "genres": [
+                            t.get("name", "")
+                            for t in info.get("tags", {}).get("tag", [])
+                            if t.get("name")
+                        ],
+                        "url": info.get("url", ""),
+                        "popular_tracks": popular,
+                    },
+                )
     except Exception as exc:
         provider_failures.append("Last.fm")
         jobs.output(f"Last.fm supplemental metadata was not refreshed: {exc}")

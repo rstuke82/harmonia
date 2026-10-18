@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.109 · Beta — 2026-10-18
+
+- Poll unfinished requests every 30 seconds and reconcile idle request history every 15 minutes; react sooner to new request and webhook events.
+- Serve authorized cached images before connecting to Plex, share same-image requests, and retain unrelated cached covers when one cover changes.
+- Treat missing optional artist metadata as a cached absence, preserve saved metadata, and retry transient read-only metadata failures once.
+- Preserve automatic matching decisions using conservative fallback score bounds and inventory-scoped negative caches sensitive to credits, duration, aliases and saved links.
+- Encode writes and decode reads outside database connections where safe; compare only changed state keys while retaining transactional conflict checks, with separate database phase timings.
+- Show current work and queued counts in navigation; retain historical failures and review controls in Job History.
+
 ## 1.0.0.108 · Beta — 2026-10-16
 
 - Keep newly generated personal API keys available to view and copy again in Account through the owner’s browser session. Older hash-only keys require one manual regeneration.

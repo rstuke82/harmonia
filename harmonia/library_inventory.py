@@ -134,7 +134,12 @@ def matching_context(config, plex):
     # Live verification and filtered/copied inputs retain their own link build.
     if len(saved) != len(plex) or any(left is not right for left, right in zip(saved, plex)):
         return context(config, plex, inventory=data["lidarr"])
-    stamp = revision(config.repository, {"track_links", "file_tools"})
+    from .accounts import root_repository
+
+    stamp = (
+        revision(config.repository, {"track_links", "file_tools"}),
+        revision(root_repository(), {"track_links", "file_tools"}),
+    )
     with data["_matching_lock"]:
         cached = data.get("_matching_context")
         if cached is None or cached[0] != stamp:
@@ -150,6 +155,7 @@ def matching_context(config, plex):
     scope = base.get("scope", "")
     return {
         **base,
+        "_plex_snapshot": plex,
         "resolved": {},
         "source_links": config.repository.load_one("catalog_source_matches", scope, {}),
         "pending": "tracks" not in data["lidarr"]

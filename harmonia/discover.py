@@ -6,6 +6,7 @@ import hashlib
 import time
 import threading
 from . import network
+from .metadata_http import get as metadata_get
 from difflib import SequenceMatcher
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
@@ -64,7 +65,7 @@ def lastfm(method, refresh=False, **params):
         if not refresh and cache.get("expires", 0) > time.time():
             return cache["data"]
         try:
-            response = network.get(
+            response = metadata_get(
                 "https://ws.audioscrobbler.com/2.0/",
                 params={"method": method, "api_key": key, "format": "json", **params},
                 timeout=(5, 15),
@@ -77,6 +78,24 @@ def lastfm(method, refresh=False, **params):
             raise HTTPException(
                 503, "Last.fm is temporarily unavailable. Try again later."
             ) from exc
+        if method in ("artist.getInfo", "artist.getTopTracks") and str(data.get("error")) == "6":
+            from .lidarr import state_put
+
+            state_put(
+                repo,
+                "lastfm_cache",
+                cache_key,
+                {
+                    "cached_at": time.time(),
+                    "expires": time.time() + 21600,
+                    "data": {},
+                    "unavailable": True,
+                },
+            )
+            repo.add_log(
+                "DEBUG", "Last.fm", f"{method}: artist metadata unavailable; cached for six hours"
+            )
+            return {}
         if data.get("error"):
             repo.add_log("ERROR", "Last.fm", f"{method}: service error {data['error']}")
             raise HTTPException(

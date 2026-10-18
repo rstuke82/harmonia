@@ -256,10 +256,9 @@ def state_get(repo, namespace, key):
 
 
 def state_put(repo, namespace, key, value):
+    encoded = json.dumps(value)
     with repo.connect() as db:
-        db.execute(
-            "INSERT OR REPLACE INTO state VALUES(?,?,?)", (namespace, key, json.dumps(value))
-        )
+        db.execute("INSERT OR REPLACE INTO state VALUES(?,?,?)", (namespace, key, encoded))
 
 
 def album_summary(album):

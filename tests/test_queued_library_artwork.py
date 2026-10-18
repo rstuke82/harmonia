@@ -145,7 +145,10 @@ class ArtworkRecoveryTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = Repository(Path(tmp.name))
-        self.config = SimpleNamespace(repository=self.repo)
+        self.config = SimpleNamespace(
+            repository=self.repo,
+            config={"plex": {"url": "http://plex", "token": "secret", "music_library_key": "1"}},
+        )
         self.client = SimpleNamespace(
             base_url="http://plex",
             headers={"X-Plex-Token": "secret"},

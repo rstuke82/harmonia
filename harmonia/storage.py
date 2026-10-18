@@ -53,6 +53,14 @@ def get_repository(directory):
         return _repository(str(Path(directory).resolve()))
 
 
+def _database_phase(label, started, cpu):
+    elapsed = time.monotonic() - started
+    if elapsed >= 0.5:
+        logging.getLogger("uvicorn.error").info(
+            "Database timing: %s %.2fs, thread CPU %.2fs", label, elapsed, time.thread_time() - cpu
+        )
+
+
 class _TimedConnection(sqlite3.Connection):
     """Slow-operation diagnostics without SQL values, secrets or recursive DB logs."""
 
@@ -366,23 +374,30 @@ class Repository:
     @contextmanager
     def connect(self):
         self._check_database_files()
+        started, cpu = time.monotonic(), time.thread_time()
         db = sqlite3.connect(self.path, timeout=30, factory=_TimedConnection)
         try:
             db.execute("PRAGMA busy_timeout=30000")
             db.execute("PRAGMA synchronous=NORMAL")
-            with db:
-                yield db
+            _database_phase("connection setup", started, cpu)
+            held, held_cpu = time.monotonic(), time.thread_time()
+            try:
+                with db:
+                    yield db
+            finally:
+                _database_phase("connection scope", held, held_cpu)
         finally:
             db.close()
 
     def load(self, namespace):
         with self.connect() as db:
-            return {
-                k: json.loads(v)
-                for k, v in db.execute(
-                    "SELECT key,value FROM state WHERE namespace=?", (namespace,)
-                )
-            }
+            rows = db.execute(
+                "SELECT key,value FROM state WHERE namespace=?", (namespace,)
+            ).fetchall()
+        started, cpu = time.monotonic(), time.thread_time()
+        result = {k: json.loads(v) for k, v in rows}
+        _database_phase("JSON decode", started, cpu)
+        return result
 
     def load_one(self, namespace, key, default=None):
         """Load one state value without decoding every sibling in its namespace."""
@@ -395,10 +410,11 @@ class Repository:
 
     def put(self, namespace, key, value):
         """Replace one key without changing its siblings."""
+        encoded = json.dumps(value, ensure_ascii=False)
         with self.connect() as db:
             db.execute(
                 "INSERT OR REPLACE INTO state VALUES (?,?,?)",
-                (namespace, str(key), json.dumps(value, ensure_ascii=False)),
+                (namespace, str(key), encoded),
             )
 
     def delete(self, namespace, key):
@@ -411,18 +427,49 @@ class Repository:
         A baseline saves only intentional changes and rejects conflicting edits
         atomically. Keys added by other writers since the baseline survive.
         """
+        changed_by_name = {
+            name: {
+                key
+                for key in values
+                if baseline is None
+                or key not in baseline.get(name, {})
+                or baseline[name][key] != values[key]
+            }
+            for name, values in buckets.items()
+        }
+        encoded = {
+            name: {
+                key: json.dumps(values[key], ensure_ascii=False) for key in changed_by_name[name]
+            }
+            for name, values in buckets.items()
+        }
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for name, values in buckets.items():
-                current = {
-                    k: json.loads(v)
-                    for k, v in db.execute("SELECT key,value FROM state WHERE namespace=?", (name,))
-                }
-                old = baseline.get(name, {}) if baseline is not None else current
-                changed = {
-                    k for k in values if baseline is None or k not in old or old[k] != values[k]
-                }
+                changed = changed_by_name[name]
+                old = baseline.get(name, {}) if baseline is not None else {}
                 removed = old.keys() - values.keys() if replace else set()
+                current = {}
+                if baseline is None and replace:
+                    current = {
+                        k: json.loads(v)
+                        for k, v in db.execute(
+                            "SELECT key,value FROM state WHERE namespace=?", (name,)
+                        )
+                    }
+                    old = current
+                    removed = old.keys() - values.keys()
+                elif baseline is not None:
+                    wanted = list(changed | set(removed))
+                    for offset in range(0, len(wanted), 200):
+                        keys = wanted[offset : offset + 200]
+                        rows = db.execute(
+                            "SELECT key,value FROM state WHERE namespace=? AND key IN ("
+                            + ",".join("?" for _ in keys)
+                            + ")",
+                            (name, *keys),
+                        )
+                        current.update((key, json.loads(value)) for key, value in rows)
                 if baseline is not None:
                     for key in changed | set(removed):
                         if (key in current) != (key in old) or (
@@ -440,7 +487,7 @@ class Repository:
                 for key in changed:
                     db.execute(
                         "INSERT OR REPLACE INTO state VALUES (?,?,?)",
-                        (name, key, json.dumps(values[key], ensure_ascii=False)),
+                        (name, key, encoded[name][key]),
                     )
 
     def save_startup(self, config):

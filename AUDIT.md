@@ -1,4 +1,4 @@
-# Audit status — build 1.0.0.108
+# Audit status — build 1.0.0.109
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending: local Docker Scout requires a Docker login. This is not a clean-scan result.
 
@@ -41,6 +41,8 @@ The code changes for the tracked findings are implemented. A new vulnerability s
 
 ## Validation
 
+Build 109: the Python 3.12 container coverage run passes 1,006 tests at 75.2% overall coverage. Strict lint/formatting, 29 frontend checks and the production frontend build pass. The final shared-settings cache fix also passes its targeted regression tests.
+
 Build 108: 992 backend tests pass locally and in the Python 3.12 runtime container, with 74.7% overall coverage; strict lint/formatting, 29 frontend checks and the production frontend build pass. Account retrieval, cross-account isolation, browser-session requirements, legacy hash-only keys, regeneration, revocation and bulk alert acknowledgement have regression coverage.
 
 Build 103 validation baseline:
@@ -66,3 +68,7 @@ After pushing the source, the new GitHub quality/browser and both architecture r
 A live health check completed successfully, but foreground latency remains load-sensitive. The supplied deployment log shows a full Library preparation taking 45.07s (8.23s thread CPU), a linking preparation taking 18.43s (1.49s CPU), and job polling dropping from seconds to 0.09s after health completion. Slow SQLite statement wall times alone do not distinguish database waiting from CPU scheduling/GIL contention. Profiling the unsuccessful matching fallback and remaining Library contention is still pending.
 
 Build 108 retains newly generated personal API-key values in private account records for later retrieval by the owning browser session. Hash-based authentication, scopes and revocation remain in place; public account responses omit the value and API-key authentication cannot access key-management routes. Previous hash-only keys require manual regeneration to become retrievable.
+
+## Build 109 performance changes
+
+Background request status uses a 30-second interval for unfinished work and 15-minute idle reconciliation, with new-event checks. Authorized Plex cache hits avoid client construction and network I/O; per-image requests share work and cover selection invalidates only the selected target. Optional artist misses are cached without error-level failures, transient reads retry once, and saved metadata is preserved. Automatic fallback retains exhaustive winner semantics with conservative bounds; negative decisions are scoped to the saved inventory, account, credits, durations, aliases, source links and shared mapping/link revisions. State saves pre-encode only intended edits and read only touched keys; connection setup/scope and JSON-decode timings remain separate. Deployment timings and latest-image vulnerability scans still require live verification.
