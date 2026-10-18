@@ -29,7 +29,7 @@ assert.deepEqual(Array.from(env.exports.secondaryDestinations(false)),['activity
 user={admin:false,lidarr_enabled:true,can_library_issues:true};
 assert.deepEqual(Array.from(env.exports.secondaryDestinations(false)),['activity','issues','blocklist','settings']);
 // Profile navigation is account-only; page links have one navigation home.
-const authCode=fs.readFileSync('web/src/Auth.tsx','utf8');const profile=authCode.slice(authCode.indexOf('export function AccountButton')).split('\n')[0];
+const authCode=fs.readFileSync('web/src/Auth.tsx','utf8');const profile=authCode.slice(authCode.indexOf('export function AccountButton'),authCode.indexOf('async function apiKeyCall'));
 assert(profile.includes('href="#account"'));assert(profile.includes('href="#account/appearance"'));assert(profile.includes('Sign out'));
 for(const link of ['#blocklist','#activity','#issues','#missing','#settings'])assert(!profile.includes(`href="${link}"`));
 console.log('Build 90 navigation permissions, sheet selection and queued-only badge passed.');

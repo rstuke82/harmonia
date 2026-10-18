@@ -24,5 +24,5 @@ assert.match(view.tree.props.className,/is-terminal/);
 const bar=view.tree.props.children[0],toggle=bar.props.children[0],dismiss=bar.props.children[1];
 const header=toggle.props.children[1].props.children[1];assert.match(JSON.stringify(header),/Finished 2026-10-16T/);assert.doesNotMatch(JSON.stringify(header),/Health: 1 of 30/);
 dismiss.props.onClick();assert.deepEqual(view.marked,['old-health']);assert.equal(view.location.hash,'activity');
-assert.match(fs.readFileSync('web/src/app.css','utf8'),/\.activity-panel\.is-terminal\.is-collapsed\{position:static/);
+assert.match(fs.readFileSync('web/src/app.css','utf8'),/\.activity-panel\.is-terminal\.is-collapsed\s*\{\s*position:\s*static/);
 console.log('Automatic terminal expiry, persistent explicit history, active-job retention, dated headers, unpinned terminal panels and collapsed dismissal passed.');
