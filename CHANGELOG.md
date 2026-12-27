@@ -2,6 +2,7 @@
 
 ## 1.0.0.110 · Beta — 2026-12-27
 
+- Update Pillow to 13.0.0, certifi to 2026.11.20 and Soup Sieve to 4.1.6 to address Docker Scout findings before publication.
 - Preserve the maintainer's frontend formatting change and enforce pinned Prettier checks in CI.
 - Publish the exact verified AMD64 and ARM64 beta runtime images from GitHub Actions after all existing quality and security checks succeed. Stable images are unaffected.
 
