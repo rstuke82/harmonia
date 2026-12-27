@@ -98,7 +98,34 @@ class PollEventRaces(unittest.TestCase):
                 ):
                     lidarr_downloads.snapshot(repo, cfg, force=True)
                 row = repo.load("lidarr_requests")["one"]
+                if not recent:
+                    self.assertEqual(row["previous_failure"]["message"], "Broken")
+                    self.assertIsNone(row["webhook_failure"])
+                    self.assertIsNone(row["lidarr_id"])
+                    self.assertEqual(row["status"], "not_in_lidarr")
+                    self.assertTrue(row["removed_from_lidarr"])
+                    self.assertEqual(row["lidarr_url"], "")
+                    self.assertEqual(row["download_poll_error"], "")
+                    continue
                 self.assertEqual(row["download_status"], "Import failed")
                 self.assertTrue(row["webhook_failure"])
                 self.assertEqual(row["lidarr_id"], 1)
                 self.assertFalse(row.get("removed_from_lidarr"))
+
+    def test_recheck_keeps_link_on_queue_evidence_or_service_error(self):
+        from harmonia.lidarr_requests import repair_links
+
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Repository(Path(folder))
+            cfg = {"url": "http://lidarr"}
+            record = {"server": server_id(cfg), "lidarr_id": 1, "status": "added"}
+            repo.save({"lidarr_requests": {"one": record}})
+            for answers in (
+                [[], HTTPException(502, "HTTP 404: absent"), {"records": [{"albumId": 1}]}],
+                [[], HTTPException(502, "HTTP 503: unavailable")],
+            ):
+                with patch("harmonia.lidarr.Client") as client:
+                    client.return_value.call.side_effect = answers
+                    with self.assertRaises(HTTPException):
+                        repair_links(repo, cfg, "one")
+                self.assertEqual(repo.load("lidarr_requests")["one"], record)

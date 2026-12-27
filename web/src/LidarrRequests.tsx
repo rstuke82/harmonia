@@ -56,6 +56,7 @@ type Request = {
   lidarr_home_url?: string;
   lidarr_available?: boolean;
   removed_from_lidarr?: boolean;
+  previous_failure?: { message?: string };
   fulfilled_at?: number;
   requesters?: { user_id?: string; name?: string; avatar?: string; requested_at?: number; status?: string }[];
 };
@@ -276,6 +277,26 @@ function DownloadCard({ record: r, focused }: { record: Request; focused: boolea
       setBusy(false);
     }
   }
+  async function recheck() {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    setJobId('');
+    try {
+      const response = await fetch(`/api/lidarr/requests/${encodeURIComponent(r.key)}/repair`, { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not recheck Lidarr');
+      setMessage(data.missing ? 'Missing from Lidarr. You can re-add this album.' : 'Album confirmed in Lidarr.');
+      await refreshLidarrRequests();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
   async function finalize() {
     setBusy(true);
     setError('');
@@ -316,17 +337,19 @@ function DownloadCard({ record: r, focused }: { record: Request; focused: boolea
         .join(', ') || (r.created_at ? 'Requester unavailable' : 'Imported from Lidarr'),
     download = r.downloads?.[0];
   const steps = ['Requested', 'Added', 'Searching', 'Downloading', 'Imported', 'Available'],
-    step = r.plex_available
-      ? 5
-      : r.download_status === 'Imported into Lidarr'
-        ? 4
-        : r.downloads?.length || r.download_status === 'Download grabbed'
-          ? 3
-          : /search/.test(r.status)
-            ? 2
-            : r.lidarr_available
-              ? 1
-              : 0;
+    step = r.removed_from_lidarr
+      ? 0
+      : r.plex_available
+        ? 5
+        : r.download_status === 'Imported into Lidarr'
+          ? 4
+          : r.downloads?.length || r.download_status === 'Download grabbed'
+            ? 3
+            : /search/.test(r.status)
+              ? 2
+              : r.lidarr_available
+                ? 1
+                : 0;
   return (
     <article ref={element} className={`request-card request-${group.toLowerCase().replaceAll(' ', '-')}`}>
       {r.artwork && <div className="request-card-backdrop" style={{ backgroundImage: `url(${r.artwork})` }} />}
@@ -393,6 +416,11 @@ function DownloadCard({ record: r, focused }: { record: Request; focused: boolea
           )
         )}
         <ActionMenu>
+          {account?.admin && (
+            <button disabled={busy || r.active} onClick={recheck}>
+              Recheck Lidarr
+            </button>
+          )}
           {account?.admin && (
             <button disabled={busy || r.active} onClick={remove}>
               Remove from Harmonia
@@ -471,8 +499,9 @@ function DownloadCard({ record: r, focused }: { record: Request; focused: boolea
         ))}
         {r.download_error && <ErrorNotice error={r.download_error} />}{' '}
         {!r.downloads?.length && r.error && <ErrorNotice error={r.error} />}{' '}
-        {error && !confirm && <ErrorNotice error={error} />}
+        {r.previous_failure?.message && <p className="muted">Previous failure: {r.previous_failure.message}</p>}
       </details>
+      {error && !confirm && <ErrorNotice error={error} />}
       {confirm && (
         <Modal onClose={() => setConfirm(null)} busy={busy}>
           <section className="modal" role="dialog" aria-modal="true" aria-label="Confirm download removal">

@@ -346,6 +346,11 @@ def status_poll_due(repo, cfg):
         return True
 
 
+def invalidate_catalog(server):
+    # A manual recheck supersedes the short-lived background polling cache.
+    _catalog.pop(server, None)
+
+
 def snapshot(repo, cfg, force=False):
     from .lidarr import Client
     from .api import _record_log
@@ -377,7 +382,7 @@ def snapshot(repo, cfg, force=False):
             _catalog.clear()
             _catalog[server] = cached
         albums = cached[1]
-        from .lidarr_requests import find_album
+        from .lidarr_requests import direct_album, find_album, missing_album
 
         for key, record in records.items():
             album = find_album(albums.values(), key, record)
@@ -388,6 +393,19 @@ def snapshot(repo, cfg, force=False):
                     or record.get("removed_from_lidarr")
                     or record.get("status") == "not_in_lidarr"
                 ):
+                    if not save(
+                        repo,
+                        key,
+                        _expected_record=record,
+                        lidarr_id=album["id"],
+                        lidarr_album_mbid=actual_mbid,
+                        lidarr_url=cfg["url"].rstrip("/") + "/album/" + actual_mbid,
+                        status="added",
+                        search_command_id=None,
+                        removed_from_lidarr=False,
+                        error="",
+                    ):
+                        continue
                     record = {
                         **record,
                         "lidarr_id": album["id"],
@@ -395,39 +413,25 @@ def snapshot(repo, cfg, force=False):
                         "search_command_id": None,
                         "removed_from_lidarr": False,
                     }
-                    save(
-                        repo,
-                        key,
-                        _expected_webhook_at=record.get("webhook_checked_at"),
-                        lidarr_id=record["lidarr_id"],
-                        lidarr_album_mbid=actual_mbid,
-                        lidarr_url=cfg["url"].rstrip("/") + "/album/" + actual_mbid,
-                        status="added",
-                        search_command_id=None,
-                        removed_from_lidarr=False,
-                        error="",
-                    )
             matches = [
                 describe(q)
                 for q in items
-                if q.get("albumId") == (album.get("id") if album else record.get("lidarr_id"))
+                if q.get("albumId")
+                and q.get("albumId") == (album.get("id") if album else record.get("lidarr_id"))
             ]
             if not album:
                 # The all-albums endpoint can lag immediately after an add.
                 # Confirm the saved numeric ID directly before declaring the
                 # durable request link broken; an active queue item is also
                 # authoritative evidence that Lidarr still owns the album.
-                direct = None
-                if record.get("lidarr_id"):
-                    try:
-                        direct = client.call("GET", f"album/{record['lidarr_id']}", quiet=True)
-                    except HTTPException as exc:
-                        if "HTTP 404:" not in str(exc.detail):
-                            raise
-                if direct and find_album([direct], key, record):
+                direct = direct_album(client, key, record)
+                if direct:
                     album = direct
                     albums[direct["id"]] = direct
-                elif matches or time.time() - float(record.get("updated_at") or 0) < 180:
+                elif matches or (
+                    record.get("lidarr_id")
+                    and time.time() - float(record.get("updated_at") or 0) < 180
+                ):
                     status = matches[0]["status"] if matches else "Waiting for Lidarr inventory"
                     from .lidarr_request_events import preserve_failure, retry_identity_changes
 
@@ -448,32 +452,13 @@ def snapshot(repo, cfg, force=False):
                     )
                     continue
                 else:
-                    if record.get("webhook_failure"):
-                        save(
-                            repo,
-                            key,
-                            _expected_webhook_at=record.get("webhook_checked_at"),
-                            _coalesce_poll_check=not force,
-                            download_checked_at=time.time(),
-                            download_poll_error="Album absent from Lidarr; retaining reported failure.",
-                        )
-                        continue
                     save(
                         repo,
                         key,
-                        _expected_webhook_at=record.get("webhook_checked_at"),
+                        _expected_record=record,
                         _coalesce_poll_check=not force,
-                        lidarr_id=None,
-                        lidarr_url="",
-                        status="not_in_lidarr",
-                        removed_from_lidarr=True,
-                        search_command_id=None,
-                        downloads=[],
-                        download_status="Not found in Lidarr",
-                        download_error="",
-                        error="",
                         download_checked_at=time.time(),
-                        download_poll_error="",
+                        **missing_album(record),
                     )
                     continue
             if record.get("status") == "search_pending" and record.get("search_command_id"):

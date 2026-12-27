@@ -14,6 +14,7 @@ def server_id(cfg):
 
 
 def save(repo, album, **changes):
+    expected_record = changes.pop("_expected_record", None)
     expected_event = changes.pop("_expected_webhook_at", ...)
     coalesce_poll_check = changes.pop("_coalesce_poll_check", False)
     with repo.connect() as db:
@@ -24,6 +25,8 @@ def save(repo, album, **changes):
         if not row:
             return
         value = json.loads(row[0])
+        if expected_record is not None and value != expected_record:
+            return False
         if expected_event is not ... and value.get("webhook_checked_at") != expected_event:
             return False
         changed = {k for k, v in changes.items() if k not in value or value[k] != v}
@@ -101,6 +104,41 @@ def find_album(albums, album_key, record):
     return named[0] if len(named) == 1 else None
 
 
+def missing_album(record):
+    """Separate historical failure evidence from the current Lidarr link."""
+    changes = dict(
+        lidarr_id=None,
+        lidarr_url="",
+        removed_from_lidarr=True,
+        status="not_in_lidarr",
+        search_command_id=None,
+        downloads=[],
+        download_status="Not found in Lidarr",
+        download_error="",
+        error="",
+        download_poll_error="",
+    )
+    failure = record.get("webhook_failure")
+    if failure or record.get("download_error"):
+        changes.update(
+            previous_failure=failure or {"message": record["download_error"]},
+            webhook_failure=None,
+        )
+    return changes
+
+
+def direct_album(client, key, record):
+    if not record.get("lidarr_id"):
+        return None
+    try:
+        row = client.call("GET", f"album/{record['lidarr_id']}", quiet=True)
+    except HTTPException as exc:
+        if "HTTP 404:" not in str(exc.detail):
+            raise
+        return None
+    return find_album([row], key, record) if row else None
+
+
 def repair_links(repo, cfg, album_key=""):
     """Re-associate durable requests with Lidarr by release-group MBID."""
     from .lidarr import Client
@@ -111,43 +149,51 @@ def repair_links(repo, cfg, album_key=""):
         for k, v in repo.load("lidarr_requests").items()
         if v.get("server") == server and (not album_key or k == album_key)
     }
-    albums = Client(cfg).call("GET", "album", quiet=True)
+    from .lidarr_downloads import invalidate_catalog, queue
+
+    client = Client(cfg)
+    albums = client.call("GET", "album", quiet=True)
+    if not isinstance(albums, list):
+        raise HTTPException(502, "Unexpected Lidarr album list.")
+    invalidate_catalog(server)
+    queued = None
     repaired = 0
     missing = 0
     for key, record in records.items():
-        found = find_album(albums, key, record)
+        with repo.connect() as db:
+            if active(db, record.get("job_id")) or active(db, record.get("finalize_job_id")):
+                raise HTTPException(409, "This request has an active job. Recheck shortly.")
+        found = find_album(albums, key, record) or direct_album(client, key, record)
         if found:
             changed = record.get("lidarr_id") != found["id"] or record.get("removed_from_lidarr")
             actual_mbid = str(found.get("foreignAlbumId") or key)
-            save(
-                repo,
-                key,
+            changes = dict(
                 lidarr_id=found["id"],
                 lidarr_album_mbid=actual_mbid,
                 lidarr_url=cfg["url"].rstrip("/") + "/album/" + actual_mbid,
                 removed_from_lidarr=False,
-                status="added"
-                if record.get("status") == "not_in_lidarr"
-                else record.get("status", "added"),
-                link_checked_at=time.time(),
-                error="",
-                download_status=""
-                if record.get("download_status") == "Not found in Lidarr"
-                else record.get("download_status", ""),
+                download_poll_error="",
             )
-            repaired += int(changed)
+            if record.get("status") == "not_in_lidarr":
+                changes.update(status="added", download_status="", error="")
+            if changed:
+                changes["search_command_id"] = None
+                repaired += 1
         else:
-            save(
-                repo,
-                key,
-                lidarr_id=None,
-                lidarr_url="",
-                removed_from_lidarr=True,
-                status="not_in_lidarr",
-                link_checked_at=time.time(),
-                download_status="Not found in Lidarr",
-            )
+            if record.get("lidarr_id"):
+                if queued is None:
+                    queued = {item.get("albumId") for item in queue(client)}
+                if (
+                    record["lidarr_id"] in queued
+                    or time.time() - float(record.get("updated_at") or 0) < 180
+                ):
+                    raise HTTPException(
+                        409, "Lidarr is still processing this album. Recheck shortly."
+                    )
+            changes = missing_album(record)
             missing += 1
+        if not save(repo, key, _expected_record=record, link_checked_at=time.time(), **changes):
+            raise HTTPException(409, "Request changed during the check. Recheck Lidarr.")
     return {
         "checked": len(records),
         "repaired": repaired,

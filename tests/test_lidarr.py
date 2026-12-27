@@ -156,6 +156,40 @@ class LidarrTests(unittest.TestCase):
             endpoint(lidarr.ExistingSearch(album_id=ALBUM))
         self.assertEqual(error.exception.status_code, 409)
 
+    def test_readd_preserves_history_without_reusing_failed_attempt(self):
+        from harmonia.lidarr_requests import repair_links, server_id
+
+        preview, _ = self.preview()
+        people = [{"user_id": "original", "name": "Original"}]
+        record = dict(
+            server=server_id(self.cfg),
+            lidarr_id=7,
+            status="search_completed",
+            created_at=100,
+            requesters=people,
+            search_command_id=81,
+            webhook_failure={"message": "Download failed"},
+            download_error="Download failed",
+        )
+        self.repo.save({"lidarr_requests": {ALBUM: record}})
+        with patch.object(
+            self.client,
+            "call",
+            side_effect=[[], HTTPException(502, "HTTP 404: absent"), {"records": []}],
+        ):
+            self.assertEqual(repair_links(self.repo, self.cfg, ALBUM)["missing"], 1)
+        app = FastAPI()
+        lidarr.register(app)
+        endpoint = next(r.endpoint for r in app.routes if r.path == "/api/lidarr/add")
+        with patch("harmonia.api.job_store", return_value=jobs.Store(self.repo)):
+            endpoint(lidarr.Confirm(preview_id=preview["preview_id"]))
+        saved = self.repo.load("lidarr_requests")[ALBUM]
+        self.assertEqual(saved["created_at"], 100)
+        self.assertEqual(saved["requesters"], people)
+        self.assertEqual(saved["previous_failure"]["message"], "Download failed")
+        self.assertNotIn("search_command_id", saved)
+        self.assertEqual(saved["status"], "queued")
+
     def test_read_only_preview_then_selected_album_add(self):
         preview, payload = self.preview()
         self.assertFalse(preview["album_exists"])

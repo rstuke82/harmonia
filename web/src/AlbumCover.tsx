@@ -5,6 +5,8 @@ export function coverStatus(row: any) {
   const raw = row.download_status || '';
   const state = `${row.status || ''} ${raw}`.toLowerCase(),
     group = downloadGroup(row);
+  if (row.removed_from_lidarr || row.status === 'not_in_lidarr')
+    return { label: 'Missing from Lidarr', icon: '!', tone: 'error' };
   if (group === 'Needs Action') return { label: 'Needs attention', icon: '!', tone: 'error' };
   if (group === 'Cancelled / Failed') return { label: 'Cancelled', icon: '!', tone: 'error' };
   if (group === 'Partially Available') return { label: 'Partially available', icon: '◐', tone: 'partial' };

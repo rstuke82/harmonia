@@ -1235,7 +1235,9 @@ def register(app):
                         "artist": payload["artist"],
                         "job_id": job_id,
                         "status": "queued",
-                        "created_at": now,
+                        "created_at": record.get("created_at") or now,
+                        "requesters": record.get("requesters") or [],
+                        "previous_failure": record.get("previous_failure"),
                         "updated_at": now,
                     }
                 from .accounts import actor

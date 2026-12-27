@@ -21,7 +21,11 @@ function harness(){
  const react={memo:fn=>fn,useState(initial){const n=cursor++;if(!(n in values))values[n]=typeof initial==='function'?initial():initial;return [values[n],v=>values[n]=typeof v==='function'?v(values[n]):v]},useRef(initial){const n=cursor++;return values[n]||(values[n]={current:initial})},useEffect(fn){effects.push(fn)},useSyncExternalStore:(subscribe,snapshot)=>snapshot()};
  const jsx=(type,props)=>({type,props});
  class Observer{constructor(callback,options){this.callback=callback;this.options=options;observers.push(this)}observe(node){this.node=node}disconnect(){this.disconnected=true}}
- const env={exports:{},IntersectionObserver:Observer,require:name=>name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx,Fragment:'fragment'}:name==='./requestSections'?helpers.exports:name==='./Auth'?{getAccount:()=>account}:name==='./api'?{request:async()=>response}: {}};
+ const presentation={exports:{}};
+ vm.runInNewContext(compile('web/src/requestPresentation.ts'),presentation);
+ const covers={exports:{},require:name=>name==='./requestPresentation'?presentation.exports:{}};
+ vm.runInNewContext(compile('web/src/AlbumCover.tsx'),covers);
+ const env={exports:{},IntersectionObserver:Observer,require:name=>name==='./AlbumCover'?covers.exports:name==='./requestPresentation'?presentation.exports:name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx,Fragment:'fragment'}:name==='./requestSections'?helpers.exports:name==='./Auth'?{getAccount:()=>account}:name==='./api'?{request:async()=>response}: {}};
  vm.runInNewContext(compile('web/src/LidarrRequests.tsx')+'\nexports.TestSection=RequestSection;exports.TestCard=MemoDownloadCard;',env);
  const nodes=tree=>tree==null||typeof tree!=='object'?[]:Array.isArray(tree)?tree.flatMap(nodes):[tree,...nodes(tree.props?.children)];
  function render(props){for(const fn of cleanup)fn?.();cleanup=[];cursor=0;effects=[];const tree=env.exports.TestSection(props);for(const n of nodes(tree))if(n.props?.ref)n.props.ref.current={node:n};for(const fn of effects)cleanup.push(fn());return tree}
@@ -50,6 +54,23 @@ const sorted=harness();tree=sorted.render({...props,initiallyOpen:true,records:[
 const cancelled=harness();assert.equal(cancelled.cards(cancelled.render({...props,name:'Cancelled / Failed'})).length,25);
 const changing=harness();tree=changing.render({...props,albumKey:'700'});tree=changing.render({...props,records:records.slice(0,10),albumKey:''});assert.equal(changing.cards(tree).length,10);
 (async()=>{
+ const missing={...records[0],key:'album/1',status:'not_in_lidarr',removed_from_lidarr:true,lidarr_available:false};
+ const card=harness(), buttons=t=>card.nodes(t).filter(n=>n.type==='button').map(n=>n.props);
+ const view=card.env.exports.TestCard({record:missing});
+ assert.ok(card.nodes(view).some(n=>n.props?.children==='Missing from Lidarr'));
+ assert.ok(buttons(view).some(b=>b.children==='Re-add to Lidarr'));
+ let called=false;
+ card.env.fetch=async(url,options)=>{
+   assert.equal(url,'/api/lidarr/requests/album%2F1/repair');
+   assert.equal(options.method,'POST');
+   called=true;
+   return {ok:true,json:async()=>({missing:1})};
+ };
+ await buttons(view).find(b=>b.children==='Recheck Lidarr').onClick();
+ assert.ok(called);
+ const member=harness();
+ member.setAccount({id:'member',admin:false});
+ assert.ok(!buttons(member.env.exports.TestCard({record:missing})).some(b=>b.children==='Recheck Lidarr'));
  const store=harness();let original=store.env.exports.useLidarrRequests();store.setResponse([]);await store.env.exports.refreshLidarrRequests();let next=store.env.exports.useLidarrRequests();assert.notEqual(next,original,'Loaded-empty state must notify React');assert.equal(store.env.exports.useRequestLoadState().loaded,true);
  store.setResponse(records);await store.env.exports.refreshLidarrRequests();original=store.env.exports.useLidarrRequests();store.setResponse(JSON.parse(JSON.stringify(records)));await store.env.exports.refreshLidarrRequests();assert.equal(store.env.exports.useLidarrRequests(),original,'Unchanged polling data must keep the snapshot stable');
  store.setAccount({id:'member',admin:false});store.setResponse([]);await store.env.exports.refreshLidarrRequests();assert.equal(store.env.exports.useLidarrRequests().length,0,'Account changes must discard the previous history');
