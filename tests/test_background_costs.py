@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from fastapi import HTTPException
 from harmonia import discover, fanart, jobs, lidarr_downloads, plex_images, metadata_http
 from harmonia.image_download import ImageBytes
-from harmonia.lidarr_requests import server_id
+from harmonia.lidarr_requests import save, server_id
 from harmonia.storage import Repository
 
 
@@ -61,6 +61,135 @@ class BackgroundCosts(unittest.TestCase):
     def test_other_servers_and_empty_history_do_not_poll(self):
         self.repo.put("lidarr_requests", "album", {**self.record, "server": "another server"})
         self.assertFalse(lidarr_downloads.status_poll_due(self.repo, self.cfg))
+
+    def test_old_waiting_requests_without_queue_entries_reconcile_at_idle_rate(self):
+        self.completed_poll(40)
+        old = time.time() - 86400
+        for i in range(35):
+            self.repo.put("lidarr_requests", str(i), self.record)
+        for key, status in (
+            ("waiting", "Waiting for download"),
+            ("inventory", "Waiting for Lidarr inventory"),
+            ("failed", "Download failed"),
+        ):
+            self.repo.put(
+                "lidarr_requests",
+                key,
+                {
+                    **self.record,
+                    "status": "search_completed",
+                    "download_status": status,
+                    "updated_at": old,
+                    "downloads": [],
+                },
+            )
+        self.assertFalse(lidarr_downloads.status_poll_due(self.repo, self.cfg))
+        with patch("harmonia.lidarr_downloads.time.time", return_value=time.time() + 901):
+            self.assertTrue(lidarr_downloads.status_poll_due(self.repo, self.cfg))
+
+    def test_recent_pending_replacement_and_grab_poll_fast_but_grace_expires(self):
+        self.completed_poll(40)
+        timestamp = time.time()
+        for status in ("Waiting for download", "Waiting for Lidarr inventory", "Download grabbed"):
+            with self.subTest(status=status):
+                self.repo.put(
+                    "lidarr_requests",
+                    "album",
+                    {
+                        **self.record,
+                        "status": "search_completed",
+                        "download_status": status,
+                        "updated_at": timestamp - 60,
+                    },
+                )
+                self.assertTrue(lidarr_downloads.status_poll_due(self.repo, self.cfg))
+                with patch("harmonia.lidarr_downloads.time.time", return_value=timestamp + 181):
+                    self.assertFalse(lidarr_downloads.status_poll_due(self.repo, self.cfg))
+
+    def test_real_work_remains_fast_even_when_old(self):
+        self.completed_poll(40)
+        for changes in (
+            {"downloads": [{"status": "Queued"}]},
+            {"finalize_status": "awaiting_plex"},
+            {"status": "search_pending", "search_command_id": 123},
+            {"download_status": "Importing"},
+        ):
+            with self.subTest(changes=changes):
+                self.repo.put(
+                    "lidarr_requests",
+                    "album",
+                    {
+                        **self.record,
+                        "status": "search_completed",
+                        "download_status": "Waiting for download",
+                        "updated_at": time.time() - 86400,
+                        **changes,
+                    },
+                )
+                self.assertTrue(lidarr_downloads.status_poll_due(self.repo, self.cfg))
+
+    def test_poll_only_writes_coalesce_but_changes_and_forced_checks_persist(self):
+        self.repo.put(
+            "lidarr_requests",
+            "album",
+            {
+                **self.record,
+                "download_checked_at": 100,
+                "updated_at": 90,
+                "webhook_checked_at": 80,
+            },
+        )
+        with self.repo.connect() as db:
+            db.execute("CREATE TABLE poll_writes (n INTEGER)")
+            db.execute(
+                "CREATE TRIGGER count_poll_writes AFTER UPDATE ON state "
+                "WHEN NEW.namespace='lidarr_requests' BEGIN INSERT INTO poll_writes VALUES(1); END"
+            )
+
+        def writes():
+            with self.repo.connect() as db:
+                return db.execute("SELECT count(*) FROM poll_writes").fetchone()[0]
+
+        self.assertTrue(
+            save(
+                self.repo,
+                "album",
+                _coalesce_poll_check=True,
+                _expected_webhook_at=80,
+                download_checked_at=130,
+            )
+        )
+        self.assertEqual(writes(), 0)
+        self.assertFalse(
+            save(
+                self.repo,
+                "album",
+                _coalesce_poll_check=True,
+                _expected_webhook_at=79,
+                download_checked_at=130,
+            )
+        )
+        self.assertEqual(writes(), 0)
+        self.assertTrue(
+            save(self.repo, "album", _coalesce_poll_check=True, download_checked_at=1000)
+        )
+        self.assertEqual(writes(), 1)
+        self.assertEqual(self.repo.load_one("lidarr_requests", "album")["updated_at"], 90)
+        self.assertTrue(save(self.repo, "album", download_checked_at=1030))
+        self.assertEqual(writes(), 2)
+        self.assertTrue(
+            save(
+                self.repo,
+                "album",
+                _coalesce_poll_check=True,
+                download_checked_at=1060,
+                download_error="Changed",
+            )
+        )
+        self.assertEqual(writes(), 3)
+        self.assertEqual(
+            self.repo.load_one("lidarr_requests", "album")["download_checked_at"], 1060
+        )
 
     def test_expected_lastfm_artist_miss_is_cached_but_user_and_auth_errors_remain(self):
         self.repo.put("lastfm", "settings", {"api_key": "key"})

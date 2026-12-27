@@ -6,6 +6,8 @@ import time
 from fastapi import HTTPException
 from .saved_views import saved, REQUESTS
 
+POLL_CHECK_WRITE_INTERVAL = 15 * 60
+
 
 def server_id(cfg):
     return hashlib.sha256(cfg["url"].rstrip("/").encode()).hexdigest()
@@ -13,6 +15,7 @@ def server_id(cfg):
 
 def save(repo, album, **changes):
     expected_event = changes.pop("_expected_webhook_at", ...)
+    coalesce_poll_check = changes.pop("_coalesce_poll_check", False)
     with repo.connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
@@ -23,6 +26,21 @@ def save(repo, album, **changes):
         value = json.loads(row[0])
         if expected_event is not ... and value.get("webhook_checked_at") != expected_event:
             return False
+        changed = {k for k, v in changes.items() if k not in value or value[k] != v}
+        if not changed:
+            return True
+        if coalesce_poll_check and changed == {"download_checked_at"}:
+            # Routine polls may verify the same evidence many times. Keep a
+            # bounded persisted check timestamp without rewriting the complete
+            # request on every observation. Forced scans and real changes still
+            # save immediately; the webhook conflict check above always wins.
+            try:
+                previous = float(value.get("download_checked_at") or 0)
+                elapsed = float(changes["download_checked_at"]) - previous
+                if previous and 0 <= elapsed < POLL_CHECK_WRITE_INTERVAL:
+                    return True
+            except (TypeError, ValueError):
+                pass
         meaningful = any(
             value.get(k) != v for k, v in changes.items() if k != "download_checked_at"
         )
