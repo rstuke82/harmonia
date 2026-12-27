@@ -334,6 +334,7 @@ class Beta16Tests(unittest.TestCase):
             raise AssertionError(method)
 
         with (
+            patch("harmonia.discover.lastfm_enabled", return_value=True),
             patch(
                 "harmonia.user_preferences.preferences",
                 return_value={"lastfm_username": "listener"},

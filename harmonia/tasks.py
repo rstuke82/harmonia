@@ -297,6 +297,17 @@ def rows(store):
                     configured=False,
                     disabled_reason="Update checks are disabled in About",
                 )
+    from .discover import lastfm_enabled
+
+    if not lastfm_enabled(store.repository):
+        for task in result:
+            if task["action"] == "lastfm_refresh":
+                task.update(
+                    enabled=False,
+                    next_run=None,
+                    configured=False,
+                    disabled_reason="Last.fm API access is disabled or not configured",
+                )
     return result
 
 
@@ -404,7 +415,11 @@ def startup_check(store, action):
         snap = source.load_one("inventory", service, {})
         return True, snap.get("checked_at") if snap.get("identity") == key else None
     if action == "lastfm_refresh":
+        from .discover import lastfm_enabled
         from .user_preferences import preferences
+
+        if not lastfm_enabled(root_repository()):
+            return False, None
 
         username = preferences().get("lastfm_username", "").strip().casefold()
         if not username:

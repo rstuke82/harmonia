@@ -81,7 +81,7 @@ class SavedViewDemand(unittest.TestCase):
             saved_views.tick(self.store)
 
     def test_poll_bookkeeping_does_not_invalidate_history_but_requests_still_change(self):
-        actual_deps = saved_views._providers["listening history v20261011_77"][1]
+        actual_deps = saved_views._providers["listening history v110"][1]
         history = saved_views.revision(self.repo, actual_deps)
         discovery = saved_views.revision(self.repo, saved_views.DISCOVER)
         requests = saved_views.revision(self.repo, saved_views.REQUESTS)

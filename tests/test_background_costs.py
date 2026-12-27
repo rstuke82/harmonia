@@ -192,7 +192,7 @@ class BackgroundCosts(unittest.TestCase):
         )
 
     def test_expected_lastfm_artist_miss_is_cached_but_user_and_auth_errors_remain(self):
-        self.repo.put("lastfm", "settings", {"api_key": "key"})
+        self.repo.put("lastfm", "settings", {"api_key": "key", "enabled": True})
         response = Mock(status_code=200)
         response.json.return_value = {"error": 6}
         with (
@@ -356,6 +356,13 @@ class BackgroundCosts(unittest.TestCase):
         self.assertEqual(self.repo.load("sample"), {"large": large, "small": "after"})
 
     def test_optional_lastfm_miss_preserves_saved_artist_metadata(self):
+        self.check_lastfm_metadata(True)
+
+    def test_disabled_lastfm_metadata_uses_no_network_and_preserves_saved_data(self):
+        self.check_lastfm_metadata(False)
+
+    def check_lastfm_metadata(self, enabled):
+        self.repo.put("lastfm", "settings", {"api_key": "key", "enabled": enabled})
         from harmonia import file_tools
 
         artist_id = "11111111-1111-1111-1111-111111111111"
@@ -380,10 +387,11 @@ class BackgroundCosts(unittest.TestCase):
                 if field == "artist_description"
                 else [],
             ),
-            patch("harmonia.discover.lastfm", return_value={}),
+            patch("harmonia.discover.lastfm", return_value={}) as lookup,
         ):
             result = file_tools.refresh_metadata({"artist_id": "1"})
         self.assertEqual(result["failed_providers"], [])
+        self.assertEqual(lookup.call_count, int(enabled))
         self.assertFalse(
             any(c.args[0] == "library_lastfm_artist_metadata" for c in put.call_args_list)
         )

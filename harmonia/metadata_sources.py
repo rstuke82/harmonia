@@ -158,7 +158,8 @@ def register(app):
     def get_settings():
         admin()
         repo = root_repository()
-        lastfm = repo.load("lastfm").get("settings", {})
+        from .discover import lastfm_enabled
+
         value = settings(repo)
         for field in SOURCE_DEFAULTS:
             if not value["source_order"].get(field):
@@ -170,7 +171,7 @@ def register(app):
                 "musicbrainz": True,
                 "apple": True,
                 "plex": True,
-                "lastfm": bool(lastfm.get("api_key")),
+                "lastfm": lastfm_enabled(repo),
                 "fanart": fanart_configured(repo),
             },
             "priorities": {

@@ -42,6 +42,7 @@ class Build2026100411Tests(unittest.TestCase):
             DEFINITIONS,
         )
         with (
+            patch("harmonia.discover.lastfm_enabled", return_value=True),
             tempfile.TemporaryDirectory() as directory,
             patch("harmonia.discover.root_repository", return_value=Repository(Path(directory))),
             patch(

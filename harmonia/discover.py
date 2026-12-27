@@ -28,7 +28,21 @@ TRENDING_ALBUMS_PER_ARTIST = 8
 
 
 def lastfm_settings():
-    return {**HISTORY_DEFAULTS, **root_repository().load("lastfm").get("settings", {})}
+    return {
+        "enabled": False,
+        **HISTORY_DEFAULTS,
+        **root_repository().load_one("lastfm", "settings", {}),
+    }
+
+
+def lastfm_enabled(repo=None):
+    settings = lastfm_settings() if repo is None else repo.load_one("lastfm", "settings", {})
+    return bool(settings.get("enabled") and settings.get("api_key"))
+
+
+class LastfmDisabled(HTTPException):
+    def __init__(self):
+        super().__init__(409, "Last.fm API access is disabled in server settings.")
 
 
 def _lastfm_cache_key(method, params):
@@ -51,6 +65,8 @@ def cached_lastfm(method, **params):
 def lastfm(method, refresh=False, **params):
     repo = root_repository()
     settings = lastfm_settings()
+    if not settings.get("enabled"):
+        raise LastfmDisabled()
     key = settings.get("api_key", "")
     if not key:
         raise HTTPException(
@@ -61,6 +77,13 @@ def lastfm(method, refresh=False, **params):
     if not refresh and cache.get("expires", 0) > time.time():
         return cache["data"]
     with _lock:
+        # A waiting lookup must honor settings changes before contacting the service.
+        settings = lastfm_settings()
+        if not settings.get("enabled"):
+            raise LastfmDisabled()
+        key = settings.get("api_key", "")
+        if not key:
+            raise HTTPException(409, "Last.fm is not configured.")
         cache = repo.load_one("lastfm_cache", cache_key, {})
         if not refresh and cache.get("expires", 0) > time.time():
             return cache["data"]
@@ -282,6 +305,15 @@ def cached_history_tracks(username):
 
 def refresh_lastfm():
     """Refresh the signed-in user's Discovery feeds without scanning libraries."""
+    if not lastfm_enabled():
+        return {"summary": "Last.fm refresh skipped — API access is disabled or not configured"}
+    try:
+        return _refresh_lastfm()
+    except LastfmDisabled:
+        return {"summary": "Last.fm refresh skipped — API access was disabled"}
+
+
+def _refresh_lastfm():
     from .user_preferences import preferences
     from .jobs import progress
 
@@ -1030,6 +1062,7 @@ def history_present(row):
 
 def register(app):
     class Settings(BaseModel):
+        enabled: bool | None = None
         api_key: str = Field(default="", max_length=200)
         history_days: Literal[30, 90, 180, 365, 0] = 180
         history_min_plays: int = Field(default=2, ge=1, le=10)
@@ -1041,13 +1074,15 @@ def register(app):
         saved = lastfm_settings()
         return {
             "configured": bool(saved.get("api_key")),
+            "enabled": bool(saved.get("enabled")),
             **{key: saved[key] for key in HISTORY_DEFAULTS},
         }
 
     @app.put("/api/settings/lastfm")
     def save_settings(body: Settings):
         saved = lastfm_settings()
-        values = body.model_dump(exclude={"api_key"})
+        values = body.model_dump(exclude={"api_key", "enabled"})
+        values["enabled"] = bool(saved.get("enabled")) if body.enabled is None else body.enabled
         values["api_key"] = body.api_key.strip() or saved.get("api_key", "")
         put("lastfm", "settings", values)
         return settings()
@@ -1113,7 +1148,7 @@ def register(app):
         return {"saved": True}
 
     @app.get("/api/discover")
-    @saved("discovery v18", DISCOVER, enabled=lambda p: not (p.get("q") or p.get("artist")))
+    @saved("discovery v19", DISCOVER, enabled=lambda p: not (p.get("q") or p.get("artist")))
     def discover(
         q: str = Query(default="", max_length=160),
         username: str = Query(default="", max_length=100),
@@ -1125,37 +1160,46 @@ def register(app):
 
         if not username and not trending:
             username = preferences().get("lastfm_username", "")
+        disabled = not lastfm_enabled()
+        lookup = cached_lastfm if disabled else lastfm
         refresh_required = False
         if not username and not trending and not q.strip() and not artist:
             return {
                 "heading": "Recommended for you",
                 "rows": [],
-                "connect_required": True,
-                "description": "Connect Last.fm in Account to get personalized album suggestions.",
+                "connect_required": not disabled,
+                "lastfm_disabled": disabled,
+                "description": ""
+                if disabled
+                else "Connect Last.fm in Account to get personalized album suggestions.",
             }
         if artist and album:
-            data = lastfm("album.getInfo", artist=artist, album=album)
+            data = lookup("album.getInfo", artist=artist, album=album) or {}
+            detail = data.get("album") or ({"name": album, "artist": artist} if disabled else {})
             return {
                 "heading": album,
-                "rows": availability([album_row(data.get("album", {}))]),
+                "rows": availability([album_row(detail)]),
+                "lastfm_disabled": disabled,
                 "detail": True,
             }
         if artist:
-            data = lastfm("artist.getTopAlbums", artist=artist, limit=40)
+            data = lookup("artist.getTopAlbums", artist=artist, limit=40) or {}
             return {
                 "heading": f"Top albums by {artist}",
+                "lastfm_disabled": disabled,
                 "rows": availability(
                     [album_row(a) for a in data.get("topalbums", {}).get("album", [])]
                 ),
             }
         if q.strip():
-            data = lastfm("album.search", album=q.strip(), limit=30)
+            data = lookup("album.search", album=q.strip(), limit=30) or {}
             rows = data.get("results", {}).get("albummatches", {}).get("album", [])
             heading = "Album search"
         elif username.strip():
             data = root_repository().load("lastfm_recommendations").get(username.strip().casefold())
             return {
                 "heading": "Recommended for you",
+                "lastfm_disabled": disabled,
                 "rows": availability((data or {}).get("rows", [])),
                 "refresh_required": data is None,
                 "updated_at": (data or {}).get("updated_at"),
@@ -1189,6 +1233,7 @@ def register(app):
             heading = "Albums from trending artists"
         return {
             "heading": heading,
+            "lastfm_disabled": disabled,
             "rows": availability([album_row(a) for a in rows]),
             "attribution": "Powered by Last.fm",
             "cached_for_hours": 6,
@@ -1200,19 +1245,21 @@ def register(app):
         }
 
     @app.get("/api/discover/history-gaps")
-    @saved("listening history v20261011_77", DISCOVER)
+    @saved("listening history v110", DISCOVER)
     def history_gaps():
         """Albums heard recently on Last.fm that are not confirmed in the library."""
         from .user_preferences import preferences
 
         username = preferences().get("lastfm_username", "").strip()
+        settings = lastfm_settings()
+        disabled = not (settings.get("enabled") and settings.get("api_key"))
         if not username:
             return {
                 "heading": "Missing from your listening history",
                 "rows": [],
                 "configured": False,
+                "lastfm_disabled": disabled,
             }
-        settings = lastfm_settings()
         tracks, truncated, complete = cached_history_tracks(username)
         albums = recent_album_rows(tracks)
         albums = [
@@ -1257,6 +1304,7 @@ def register(app):
             "heading": "Missing from your listening history",
             "rows": missing,
             "configured": True,
+            "lastfm_disabled": disabled,
             "scrobbles_checked": len(tracks),
             "albums_checked": len(albums),
             "history_days": settings["history_days"],
