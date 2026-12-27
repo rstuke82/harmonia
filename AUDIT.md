@@ -1,6 +1,12 @@
-# Audit status — build 1.0.0.111
+# Audit status — build 1.0.0.112
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 112
+
+Local synthetic benchmarks on the development Mac measured a median of 86.4 ms before and 3.3 ms after batching schedule history for ten schedules and 5,000 completed jobs with 2 KB results. Reading a 1.1 MB saved JSON response during unrelated SQLite writes took 6.6 ms before and 2.0 ms after removing redundant serialization. These measurements exclude network time, full inventory preparation and live LXC contention.
+
+Shared name changes require administrator access and update only the shared source record. Tests cover cached previews, member denial, future subscription names and preservation of an existing copy. Saved responses retain the existing account and permission checks. The polling interval display reads two successful job timestamps without contacting Lidarr.
 
 ## Build 111
 

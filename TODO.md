@@ -1,5 +1,8 @@
 # To do
 
+- [ ] **Build 112 deployment checks.** Compare schedule loading and Library response times with and without background jobs. Check the observed Lidarr interval in Jobs & Cache after two successful checks. Verify shared names in the member preview.
+- [ ] **Build 113 Library diagnostics.** Plan the full diagnostics view around existing Issues findings, scan freshness and broken associations. Build 112 only flags incomplete Plex track metadata.
+
 - [x] **Automated beta publishing.** Workflow prepared to publish the two verified native runtime images to GHCR only after the existing validation and security gates pass. No local Docker required.
 - [x] **First automated publication.** Build 110 passed both architecture scans, published to GHCR and was verified on the LXC.
 - [ ] **Build 111 live verification.** Repeat the failing health check and recheck the missing album. Verify the original request survives and any re-add requires explicit review.

@@ -119,6 +119,8 @@ Administrators manage additional users and their permissions through Users. New 
 
 ### Playlists
 
+Administrators can use **Settings → Shared Playlist Sources → Manage shared sources → ⋯** to rename a source or reset its original name. Members see the new name when browsing, previewing or adding a copy. Existing Plex copies keep their names. Resetting a custom name without a stored original requires a successful provider lookup.
+
 Open Playlists and add a public Spotify or Apple Music playlist URL, or choose Create from Text. Review the destination name and sync settings, then follow the background job in Jobs.
 
 Harmonia matches source tracks to available Plex music. Missing or ambiguous tracks remain available for review. Choose a candidate to queue a manual match, then apply your match changes and sync. Tracks that cannot be matched are not replaced with arbitrary music.
@@ -128,6 +130,10 @@ Each playlist can follow the server schedule, use a custom schedule, or sync man
 ### Discovery and library
 
 Discover brings together recently added Plex albums, recent requests, and enabled recommendation features. Library provides album and track details from saved inventory.
+
+In **Issues → Scan and metadata**, filter by **Incomplete Plex metadata** to find tracks missing a title, artist or album in the last saved Plex inventory. This check does not edit music files.
+
+**Jobs & Cache** shows the gap between the previous successful Lidarr request check finishing and the latest successful check starting. Active work normally becomes eligible after 30 seconds and idle requests after 15 minutes. New events, manual refreshes, restarts and worker availability can change the observed gap.
 
 Saved inventory keeps normal browsing from requiring a full live scan. After adding or changing music, check the inventory timestamp and refresh the relevant service scan in Settings → Jobs & Cache if needed.
 

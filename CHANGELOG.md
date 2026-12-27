@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.112 · Beta — 2026-12-27
+
+- Load job and playlist schedules in batches, keep the previous schedule view available during refresh, and show administrators the interval between recent successful Lidarr checks.
+- Let administrators rename a shared source or reset its name. Browsing, previews and future subscriptions use the shared name. Existing Plex copies are unchanged.
+- Serve saved pages without decoding and rebuilding their JSON on each request. Flag tracks with incomplete Plex metadata in Issues.
+
 ## 1.0.0.111 · Beta — 2026-12-27
 
 - Continue matching when a source or catalog artist is blank. Health checks now distinguish matching errors from Plex response errors.
