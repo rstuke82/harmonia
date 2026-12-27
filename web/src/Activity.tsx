@@ -31,9 +31,14 @@ export function awaitingPlex(job: Job) {
   return job.action === 'album_finalize' && !job.error && !localIssue && !!(job.result?.pending || legacyPending);
 }
 export function jobNeedsAttention(job: Job) {
-  return ['failed', 'interrupted'].includes(job.status) || !!(job.result?.partial_success && !awaitingPlex(job));
+  return (
+    !!job.result?.needs_review ||
+    ['failed', 'interrupted'].includes(job.status) ||
+    !!(job.result?.partial_success && !awaitingPlex(job))
+  );
 }
 export function jobResultLabel(job: Job) {
+  if (job.result?.needs_review) return 'Needs Review';
   return awaitingPlex(job) ? 'Waiting for Plex' : job.result?.partial_success ? 'Partially completed' : job.status;
 }
 const duration = (seconds: number) => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`);

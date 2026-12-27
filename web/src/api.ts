@@ -18,6 +18,7 @@ export type Job = {
 export const activityJob = (job: Job) => !['prepare_views', 'request_status'].includes(job.action);
 export const activeJob = (job: Job) => ['queued', 'running', 'cancelling'].includes(job.status);
 export type Playlist = {
+  review_status?: 'pending' | 'keep' | 'accept' | 'preserve';
   key: string;
   name: string;
   source: string;

@@ -43,6 +43,7 @@ import { About, Backups, DatabaseMaintenance, Matching, Ignored } from './Settin
 import { usePolling } from './usePolling';
 import MatchPicker from './MatchPicker';
 import HealthCard, { stamp, RelativeTime } from './HealthCard';
+import SourceReview from './SourceReview';
 import JobsPanel, { JobRow, JobHistory, actionName } from './JobsPanel';
 
 import Activity, { OperationOutput, showActivity } from './Activity';
@@ -1224,6 +1225,12 @@ function Detail({
               <TextPlaylist sourceId={data.playlist.source_id} />
             </CanPlaylists>
           )}
+          <SourceReview
+            key={playlistKey + (data.playlist.review_status || '')}
+            playlist={data.playlist}
+            enqueue={enqueue}
+            refresh={load}
+          />
           <PlaylistSchedule playlistKey={playlistKey} />
           <p>{data.metadata.description}</p>
           {data.source_refresh_required && (

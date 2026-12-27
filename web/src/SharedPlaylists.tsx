@@ -11,7 +11,7 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
     [message, setMessage] = useState(''),
     [loading, setLoading] = useState(false),
     [preview, setPreview] = useState<any>(null),
-    [editing, setEditing] = useState<{ id: string; name: string } | null>(null),
+    [editing, setEditing] = useState<{ id: string; name: string; url: string } | null>(null),
     [renameError, setRenameError] = useState(''),
     [busy, setBusy] = useState(false);
   const generation = useRef(0),
@@ -54,18 +54,20 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
       setBusy(false);
     }
   }
-  async function rename(id: string, name: string | null) {
+  async function rename(id: string, name: string | null, url?: string) {
     setBusy(true);
     setRenameError('');
     setMessage('');
     try {
       const result = await request<any>(`/api/shared-playlists/${encodeURIComponent(id)}/name`, {
         method: 'PUT',
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, url }),
       });
       setRows((list) => list.map((row) => (row.id === id ? { ...row, ...result } : row)));
       setEditing(null);
-      setMessage(`Shared playlist updated to “${result.name}”. Existing Plex copies are unchanged.`);
+      setMessage(
+        `Shared playlist updated to “${result.name}”. Subscribers will receive the change on sync. Personal names are kept.`,
+      );
     } catch (e: any) {
       if (editing) setRenameError(e.message);
       else setMessage(e.message);
@@ -114,10 +116,10 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
                   disabled={busy}
                   onClick={() => {
                     setRenameError('');
-                    setEditing({ id: r.id, name: r.name });
+                    setEditing({ id: r.id, name: r.name, url: r.url });
                   }}
                 >
-                  Rename
+                  Edit shared source
                 </button>
                 {r.custom_name !== false && (
                   <button disabled={busy} onClick={() => rename(r.id, null)}>
@@ -196,14 +198,14 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
             className="modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Rename shared playlist"
+            aria-label="Edit shared source"
             onSubmit={(e) => {
               e.preventDefault();
-              void rename(editing.id, editing.name.trim());
+              void rename(editing.id, editing.name.trim(), editing.url.trim());
             }}
           >
             <div className="modal-header">
-              <h2>Rename shared playlist</h2>
+              <h2>Edit shared source</h2>
             </div>
             <div className="modal-body">
               <label>
@@ -216,8 +218,19 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                 />
               </label>
+              <label>
+                Source URL
+                <input
+                  type="url"
+                  required
+                  maxLength={1000}
+                  value={editing.url}
+                  onChange={(e) => setEditing({ ...editing, url: e.target.value })}
+                />
+              </label>
               <p className="muted">
-                Members will see this name when browsing or adding a copy. Existing Plex copies keep their names.
+                The next sync updates existing Plex copies. Personal names stay unchanged. Subscribers review track
+                changes from a replacement URL before sync.
               </p>
               {renameError && <p role="alert">{renameError}</p>}
             </div>
@@ -226,7 +239,7 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
                 Cancel
               </button>
               <button className="primary" disabled={busy || !editing.name.trim()}>
-                Save name
+                Save changes
               </button>
             </div>
           </form>

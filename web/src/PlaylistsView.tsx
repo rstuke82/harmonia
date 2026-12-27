@@ -302,6 +302,7 @@ export default function PlaylistsView({
             <div className="playlist-identity">
               <a className="playlist-name" href={link(p.key)}>
                 {p.name}
+                {p.review_status === 'pending' && <span className="pill">Needs Review</span>}
               </a>
               <p className="muted">
                 {p.source === 'text' ? 'Custom Playlist' : p.source === 'spotify' ? 'Spotify' : 'Apple Music'} ·{' '}

@@ -25,15 +25,18 @@ export function RelativeTime({ value, prefix = '' }: { value?: string | null; pr
 }
 export function HealthIndicator({ playlist: p }: { playlist: Playlist }) {
   const error = p.health_attempt?.error;
-  const warning = (!!p.health && !p.health.healthy) || p.unresolved > 0 || p.lost > 0;
+  const warning = p.review_status === 'pending' || (!!p.health && !p.health.healthy) || p.unresolved > 0 || p.lost > 0;
   const kind = error ? 'error' : warning ? 'warning' : p.health ? 'healthy' : 'unknown';
-  const detail = error
-    ? `Health check failed: ${error}`
-    : warning
-      ? `Needs attention: ${p.unresolved} missing, ${p.lost} LOST${p.health?.missing_from_plex_playlist ? `, ${p.health.missing_from_plex_playlist} missing from Plex` : ''}${p.health?.extra_in_plex_playlist ? `, ${p.health.extra_in_plex_playlist} extra in Plex` : ''}${p.health?.source_added_since_last_sync || p.health?.source_removed_since_last_sync ? ', source playlist changed' : ''}`
-      : p.health
-        ? 'Healthy'
-        : 'Health not checked yet';
+  const detail =
+    p.review_status === 'pending'
+      ? 'Needs Review — open playlist details'
+      : error
+        ? `Health check failed: ${error}`
+        : warning
+          ? `Needs attention: ${p.unresolved} missing, ${p.lost} LOST${p.health?.missing_from_plex_playlist ? `, ${p.health.missing_from_plex_playlist} missing from Plex` : ''}${p.health?.extra_in_plex_playlist ? `, ${p.health.extra_in_plex_playlist} extra in Plex` : ''}${p.health?.source_added_since_last_sync || p.health?.source_removed_since_last_sync ? ', source playlist changed' : ''}`
+          : p.health
+            ? 'Healthy'
+            : 'Health not checked yet';
   return (
     <span className={`health-indicator ${kind}`} role="img" aria-label={detail} title={detail} tabIndex={0}>
       {error ? '⊗' : warning ? '⚠' : p.health ? '✓' : '○'}
