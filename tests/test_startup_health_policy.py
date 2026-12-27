@@ -144,6 +144,26 @@ class Build86(unittest.TestCase):
         self.assertEqual(row["duration"], 100)
         self.assertEqual(row["active_origin"], "startup")
 
+    def test_schedule_summary_batches_history_and_skips_large_results(self):
+        job = self.store.enqueue("health", {"trigger_label": "At startup"})
+        self.store.update(job, status="running")
+        with self.repo.connect() as db:
+            db.execute("UPDATE jobs SET result=? WHERE id=?", ('{"large":"unused"}', job))
+        with (
+            patch.object(self.store, "_rows", wraps=self.store._rows) as queries,
+            patch.object(self.repo, "load", wraps=self.repo.load) as reads,
+            patch.object(api, "_config", return_value=SimpleNamespace(config={"playlists": []})),
+        ):
+            schedules = tasks.rows(self.store)
+        self.assertEqual(queries.call_count, 2)
+        for namespace in ("task_startup", "task_times"):
+            self.assertEqual(sum(c.args == (namespace,) for c in reads.call_args_list), 1)
+        row = next(t for t in schedules if t["action"] == "health")
+        self.assertEqual(row["latest_event"]["id"], job)
+        self.assertEqual(row["active_origin"], "startup")
+        self.assertNotIn("result", row["latest_event"])
+        self.assertNotIn("payload", row["active_job"])
+
     def test_current_run_without_completed_history_shows_no_last_completed(self):
         active = self.store.enqueue("health", {})
         self.store.update(

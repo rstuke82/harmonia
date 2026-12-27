@@ -202,35 +202,39 @@ def payload(task):
     return {"scope": task["scope"]} if task["action"] in ("sync", "health") else {}
 
 
-def rows(store):
+def _schedule_jobs(store):
+    """Use bounded index lookups for each action, including manual runs."""
+    queries = []
+    for kind, condition, order in (
+        ("last", "AND status='completed' AND finished_at IS NOT NULL", "finished_at"),
+        ("active", "AND status IN ('queued','running','cancelling')", "created_at"),
+        ("latest", "", "created_at"),
+    ):
+        queries.append(f"""
+            SELECT '{kind}' AS kind, j.action, j.id, j.status, j.schedule_id,
+                   j.created_at, j.started_at, j.finished_at,
+                   CASE WHEN '{kind}'='active' THEN json_extract(j.payload,'$.trigger_label') END AS trigger_label
+            FROM (SELECT DISTINCT action FROM schedules) AS s
+            JOIN jobs AS j ON j.rowid=(
+                SELECT rowid FROM jobs WHERE action=s.action {condition} ORDER BY {order} DESC LIMIT 1
+            )
+        """)
+    return {(row["action"], row["kind"]): row for row in store._rows(" UNION ALL ".join(queries))}
+
+
+def rows(store, startup=None):
+    if startup is None:
+        startup = store.repository.load("task_startup")
+    times = store.repository.load("task_times")
+    history = _schedule_jobs(store)
     result = []
     for task in store.schedules():
         if task["action"] in RETIRED or (
             task["action"] in ("sync", "health") and task["scope"] != "all"
         ):
             continue
-        # Run Now is deliberately a manual job and therefore has no schedule_id.
-        # Visible recurring tasks are consolidated to one row per action, so the
-        # action is the stable relationship for both manual and scheduled runs.
-        predicate = "action=?"
-        params = (task["action"],)
-
-        def latest(extra=""):
-            found = store._rows(
-                "SELECT * FROM jobs WHERE "
-                + predicate
-                + extra
-                + " ORDER BY created_at DESC LIMIT 1",
-                params,
-            )
-            return found[0] if found else None
-
-        completed = store._rows(
-            "SELECT * FROM jobs WHERE action=? AND status='completed' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1",
-            params,
-        )
-        last = completed[0] if completed else None
-        active = latest(" AND status IN ('queued','running','cancelling')")
+        last = history.get((task["action"], "last"))
+        active = history.get((task["action"], "active"))
         duration = None
         if last and last["started_at"]:
             duration = max(
@@ -249,21 +253,19 @@ def rows(store):
             {
                 **task,
                 "hours": hours_for(task["cron"]) if task["enabled"] else 0,
-                "startup": store.repository.load("task_startup").get(
+                "startup": startup.get(
                     task["action"], STARTUP_DEFAULTS.get(task["action"], "never")
                 ),
-                "start_time": store.repository.load("task_times").get(
-                    task["action"], start_default
-                ),
+                "start_time": times.get(task["action"], start_default),
                 "worker": definition[5] if definition else "maintenance",
                 "fixed": task["action"] == "check_updates",
                 "configured": task["action"] != "file_audit" or local_scan_ready(),
                 "last_job": last,
-                "latest_event": latest(),
+                "latest_event": history.get((task["action"], "latest")),
                 "active_job": active,
                 "active_origin": (
                     "startup"
-                    if active and active.get("payload", {}).get("trigger_label") == "At startup"
+                    if active and active.get("trigger_label") == "At startup"
                     else "scheduled"
                     if active and active.get("schedule_id")
                     else "manual"

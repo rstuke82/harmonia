@@ -47,13 +47,13 @@ def register(app):
     @app.get("/api/tasks")
     def list_tasks():
         store = job_store()
+        startup = store.repository.load("task_startup")
+        settings = store.repository.load("tasks")
         return {
-            "tasks": tasks.rows(store),
-            "startup_views": store.repository.load("task_startup").get("page_views", "outdated"),
-            **store.repository.load("tasks").get("initialized", {"timezone": "UTC"}),
-            "migration_notes": store.repository.load("tasks")
-            .get("sync_modes_v3", {})
-            .get("notes", []),
+            "tasks": tasks.rows(store, startup),
+            "startup_views": startup.get("page_views", "outdated"),
+            **settings.get("initialized", {"timezone": "UTC"}),
+            "migration_notes": settings.get("sync_modes_v3", {}).get("notes", []),
         }
 
     @app.post("/api/tasks/restore-defaults")

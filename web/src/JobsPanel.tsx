@@ -3,7 +3,7 @@ import { request } from './api';
 import Modal from './Modal';
 import PlaylistScheduleTasks from './PlaylistScheduleTasks';
 import ErrorNotice from './ErrorNotice';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, Job, activeJob, activityJob } from './api';
 import { displayText } from './labels';
 import { stamp } from './HealthCard';
@@ -33,23 +33,38 @@ function When({ value }: { value?: string }) {
   const text = minutes < 60 ? `${minutes}m` : `${Math.round(minutes / 60)}h`;
   return <time title={stamp(value)}>{diff > 0 ? `In ${text}` : `${text} ago`}</time>;
 }
+// Keep the last successful view only for this signed-in account object.
+const scheduleViews = new WeakMap<object, any>();
 export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () => Promise<void> }) {
-  const [data, setData] = useState<any>(null),
+  const account = useAccount();
+  const generation = useRef(0);
+  const [data, setData] = useState<any>(() => account && scheduleViews.get(account)),
+    [checking, setChecking] = useState(true),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(''),
     [tab, setTab] = useState('scheduled');
   const revision = jobs.map((j) => `${j.id}:${j.status}`).join('|');
   async function load() {
+    const version = ++generation.current;
+    setChecking(true);
     try {
-      setData(await api.tasks());
+      const next = await api.tasks();
+      if (version !== generation.current) return;
+      if (account) scheduleViews.set(account, next);
+      setData(next);
       setError('');
     } catch (e: any) {
-      setError(e.message);
+      if (version === generation.current) setError(e.message);
+    } finally {
+      if (version === generation.current) setChecking(false);
     }
   }
   useEffect(() => {
     void load();
-  }, [revision]);
+    return () => {
+      generation.current++;
+    };
+  }, [revision, account]);
   async function run(id: string, fn: () => Promise<any>) {
     setBusy(id);
     try {
@@ -98,6 +113,7 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
           <div className="panel-head">
             <div>
               <h2>Jobs & Cache</h2>
+              {checking && data && <small role="status">Refreshing schedules…</small>}
               <p className="muted">
                 Running a job now keeps its existing schedule. Time zone: {data?.timezone || '…'}.
               </p>
@@ -156,14 +172,14 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
                     <td>
                       <div className="actions">
                         <button
-                          disabled={!!busy || (t.action === 'check_updates' && !t.configured)}
+                          disabled={checking || !!error || !!busy || (t.action === 'check_updates' && !t.configured)}
                           onClick={() => setEditing({ ...t })}
                         >
                           Edit
                         </button>
                         <button
                           className="primary"
-                          disabled={!!t.active_job || !!busy || !t.configured}
+                          disabled={checking || !!error || !!t.active_job || !!busy || !t.configured}
                           onClick={() => run(t.id, () => api.runSchedule(t.id))}
                         >
                           {t.active_job ? 'Running…' : 'Run Now'}
@@ -182,7 +198,7 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
               Prepare saved pages
               <select
                 aria-label="Prepare main saved pages at startup"
-                disabled={busy === 'startup-views'}
+                disabled={!data || checking || !!error || busy === 'startup-views'}
                 value={data?.startup_views || 'outdated'}
                 onChange={(e) => run('startup-views', () => api.saveStartupViews(e.target.value))}
               >
