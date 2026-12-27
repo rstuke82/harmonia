@@ -18,6 +18,9 @@ FINALIZE_QUIET_SECONDS = 20
 PLEX_CHECK_MAX_ATTEMPTS = 6
 PLEX_CHECK_WINDOW = 20 * 60
 PLEX_CHECK_STOPPED = "Plex did not confirm all imported files within the automatic check window. Automatic checks stopped. Review Plex/path mappings, then use Refresh This Album to retry."
+REQUEST_ACTIVE_POLL = 30
+REQUEST_IDLE_POLL = 15 * 60
+REQUEST_EVENT_GRACE = 3 * 60
 
 
 def plex_checks_exhausted(record):
@@ -272,6 +275,43 @@ def describe(item):
     }
 
 
+def _request_event_at(record):
+    return max(
+        float(record.get(field) or 0) for field in ("webhook_checked_at", "updated_at", "at")
+    )
+
+
+def _request_is_active(record, timestamp):
+    """Use real work or a bounded grace period, not a permanent waiting label."""
+    status = str(record.get("download_status") or "").casefold()
+    if record.get("finalize_status") in ("queued", "running", "awaiting_plex") or record.get(
+        "downloads"
+    ):
+        return True
+    if status in {"imported into lidarr", "cancelled", "search failed", "not found in lidarr"}:
+        return False
+    if status in {"downloading", "importing"} or (
+        record.get("status") == "search_pending" and record.get("search_command_id")
+    ):
+        return True
+    if (
+        status
+        in {
+            "searching",
+            "waiting for download",
+            "waiting for lidarr inventory",
+            "download grabbed",
+        }
+        or record.get("status") == "search_pending"
+    ):
+        # A just-submitted search, grab or replacement may not appear in the
+        # queue yet. Poll quickly until it does; don't keep old unavailable
+        # albums in the fast lane indefinitely when no work ever appears.
+        event = _request_event_at(record)
+        return bool(event and 0 <= timestamp - event < REQUEST_EVENT_GRACE)
+    return False
+
+
 def status_poll_due(repo, cfg):
     """Fast polling for unfinished imports, slow reconciliation for idle history."""
     server = server_id(cfg)
@@ -292,37 +332,16 @@ def status_poll_due(repo, cfg):
         ).fetchone()
     from datetime import datetime
 
-    def unfinished(record):
-        status = str(record.get("download_status") or "").casefold()
-        if record.get("finalize_status") in ("queued", "running", "awaiting_plex") or record.get(
-            "downloads"
-        ):
-            return True
-        if status in {"imported into lidarr", "cancelled", "search failed", "not found in lidarr"}:
-            return False
-        return record.get("status") == "search_pending" or status in {
-            "searching",
-            "downloading",
-            "importing",
-            "waiting for download",
-        }
-
-    active = any(unfinished(r) for r in records)
-    interval = 30 if active else 900
     if not previous:
         return True
     try:
+        timestamp = time.time()
+        active = any(_request_is_active(r, timestamp) for r in records)
+        interval = REQUEST_ACTIVE_POLL if active else REQUEST_IDLE_POLL
         finished = datetime.fromisoformat(previous[0]).timestamp()
         # Webhooks and explicit re-searches should not wait for idle reconciliation.
-        latest = max(
-            (
-                float(r.get(field) or 0)
-                for r in records
-                for field in ("webhook_checked_at", "updated_at", "at")
-            ),
-            default=0,
-        )
-        return latest > finished or time.time() - finished >= interval
+        latest = max(_request_event_at(r) for r in records)
+        return latest > finished or timestamp - finished >= interval
     except (ValueError, TypeError):
         return True
 
@@ -417,6 +436,7 @@ def snapshot(repo, cfg, force=False):
                         repo,
                         key,
                         _expected_webhook_at=record.get("webhook_checked_at"),
+                        _coalesce_poll_check=not force,
                         downloads=matches,
                         download_status=status,
                         download_error=errors,
@@ -433,6 +453,7 @@ def snapshot(repo, cfg, force=False):
                             repo,
                             key,
                             _expected_webhook_at=record.get("webhook_checked_at"),
+                            _coalesce_poll_check=not force,
                             download_checked_at=time.time(),
                             download_poll_error="Album absent from Lidarr; retaining reported failure.",
                         )
@@ -441,6 +462,7 @@ def snapshot(repo, cfg, force=False):
                         repo,
                         key,
                         _expected_webhook_at=record.get("webhook_checked_at"),
+                        _coalesce_poll_check=not force,
                         lidarr_id=None,
                         lidarr_url="",
                         status="not_in_lidarr",
@@ -539,7 +561,11 @@ def snapshot(repo, cfg, force=False):
             if status == "Imported into Lidarr" and not record.get("fulfilled_at"):
                 changes["fulfilled_at"] = time.time()
             if not save(
-                repo, key, _expected_webhook_at=record.get("webhook_checked_at"), **changes
+                repo,
+                key,
+                _expected_webhook_at=record.get("webhook_checked_at"),
+                _coalesce_poll_check=not force,
+                **changes,
             ):
                 continue  # A newer webhook arrived while the service reads ran.
             if status == "Imported into Lidarr" and (

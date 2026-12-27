@@ -145,7 +145,7 @@ For timely import updates, configure Lidarr's webhook using the endpoint and aut
 
 ## Configuration and storage
 
-Configure Plex, Lidarr, Last.fm, matching preferences, users, and scheduled tasks through the web interface. Update notifications can be disabled in Settings → About. Connection credentials belong in Harmonia Settings, not in a public Compose file.
+Configure Plex, Lidarr, matching preferences, users, and scheduled tasks through the web interface. Last.fm API access is disabled by default, including on upgrades. Saved Last.fm history, recommendations, artist metadata and credentials are retained; no Last.fm subscription is required for the rest of Harmonia. Administrators with working API access can explicitly enable it again in Settings. Update notifications can be disabled in Settings → About. Connection credentials belong in Harmonia Settings, not in a public Compose file.
 
 | Setting | Purpose |
 | --- | --- |
@@ -165,6 +165,12 @@ Uncomment the example music volume and replace `/path/to/music` with your librar
 Configure the corresponding path mapping in Harmonia's library-management settings. A path reported by Lidarr or Plex may differ from the path visible inside Harmonia; for example, the same files may appear under `/data/media/music` in one service and `/music` in another.
 
 Local scans and duplicate verification provide diagnostic evidence. They do not delete, move, or retag music files. Start scans from Settings → Jobs & Cache and review the results in Issues.
+
+## Beta image publishing (maintainers)
+
+Pushing to `beta` in the upstream repository runs the existing Runtime image security workflow. Both native AMD64 and ARM64 runtime images must pass quality, browser, runtime, frontend and Docker Scout checks before the publishing job runs. It publishes the verified image archives (not a rebuild) as a multi-platform image to GHCR with the `beta`, numeric version and source-commit tags. The stable `latest` tag is never changed. Stale workflow reruns do not promote an older Git revision over the current beta.
+
+The publishing job uses GitHub's per-workflow token with package-write permission; no local Docker installation is needed. For an existing GHCR package, grant this repository write access in **Package settings → Manage Actions access** if necessary. Keep the repository's existing Docker Scout credentials configured as Actions secrets. A failed validation or scan blocks publishing; check the workflow result and the published image before updating a deployment.
 
 ## Updates and backups
 

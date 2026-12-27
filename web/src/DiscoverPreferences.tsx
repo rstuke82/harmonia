@@ -36,10 +36,8 @@ export function DiscoverPreferences() {
     <section className="panel">
       <h2>Last.fm</h2>
       <p>
-        Save your username to explore your listening history. The server supplies the API connection.{' '}
-        <a href="https://www.last.fm/join" target="_blank" rel="noreferrer">
-          Create a Last.fm account ↗
-        </a>
+        Your linked username identifies saved listening history. New history can only be refreshed if Last.fm API access
+        is enabled by an administrator.
       </p>
       {error && <ErrorNotice error={error} />} {!value && !error && <p role="status">Loading preferences…</p>}
       {!value && error && <button onClick={load}>Retry</button>}

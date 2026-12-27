@@ -149,13 +149,13 @@ def refresh_metadata(payload):
     except Exception as exc:
         provider_failures.append("Fanart.tv")
         jobs.output(f"Fanart.tv artwork was not refreshed: {exc}")
+    from .discover import lastfm, lastfm_enabled, LastfmDisabled
+
     try:
-        if any(
+        if lastfm_enabled(root_repository()) and any(
             "lastfm" in metadata_order(wanted, field)
             for field in ("artist_description", "genres", "popular_tracks")
         ):
-            from .discover import lastfm
-
             jobs.progress("Refreshing Last.fm artist information for " + artist["name"])
             info = lastfm(
                 "artist.getInfo", artist=artist["name"], mbid=artist_mbid, autocorrect=1
@@ -211,6 +211,8 @@ def refresh_metadata(payload):
                         "popular_tracks": popular,
                     },
                 )
+    except LastfmDisabled:
+        pass
     except Exception as exc:
         provider_failures.append("Last.fm")
         jobs.output(f"Last.fm supplemental metadata was not refreshed: {exc}")

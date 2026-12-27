@@ -1,5 +1,16 @@
 # To do
 
+- [x] **Automated beta publishing.** Workflow prepared to publish the two verified native runtime images to GHCR only after the existing validation and security gates pass. No local Docker required.
+- [ ] **First automated publication.** Confirm GHCR repository package write access, existing Scout secrets, both architecture checks, successful publication and the live image version before updating the LXC.
+
+- [x] **Idle request polling and write amplification.** Build 110 distinguishes active work from old waiting records and coalesces unchanged routine checks. Regression tests pass; verify job frequency and database timings on the deployment.
+- [x] **Last.fm availability.** Disable API access by default in Build 110, preserve historical data and existing settings, and skip refresh/enrichment work while disabled.
+- [ ] **Last.fm replacement (deferred).** Evaluate subscription-free metadata and recommendation providers separately; do not introduce a replacement or paid dependency in Build 110.
+- [ ] **Build 110 deployment acceptance.** Check request job cadence, pending/failed request visibility, Plex finalization and Library/foreground latency during idle and active jobs. Compare phase-level CPU and SQLite timings before changing lock architecture. Scan the exact runtime image.
+- [x] **Frontend formatting (WP1).** Preserve the pinned Prettier configuration, formatting-only source changes, adjusted UI regression checks, and CI format gate from the maintainer's commit.
+- [ ] **Remaining maintenance work (deferred).** Behavior-preserving complex function splits, targeted Plex coverage, Docker Scout fork-PR handling, route authorization matrix coverage and debug lookup caching. Profile contention before modifying locking.
+
+
 - [x] **M2 — Refactor the sync engine.** Split saved match state, source observations, matching and sync workflow into focused modules. Separate identity repair, dry-run reporting, verification and output phases; retain the Syncer API, destination locks and recovery. Implemented in build 103.
 
 - [x] **Remaining audit code changes.** Job budgets, strict quality gates, runtime logging, provider/sync coverage, descriptive tests, asset cleanup, RapidFuzz and authenticated runtime pins are implemented in build 103. See AUDIT.md for validation and operational limits.

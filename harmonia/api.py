@@ -1891,6 +1891,11 @@ def run_schedule(schedule_id: str):
         raise HTTPException(404, "Schedule not found")
     if schedule["action"] in ("sync", "health") and schedule["scope"] != "all":
         raise HTTPException(410, "This task has been retired")
+    if schedule["action"] == "lastfm_refresh":
+        from .discover import lastfm_enabled
+
+        if not lastfm_enabled():
+            raise HTTPException(409, "Last.fm API access is disabled or not configured.")
     from .tasks import payload
 
     data = payload(schedule)

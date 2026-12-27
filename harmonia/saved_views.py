@@ -415,8 +415,8 @@ def startup_pages(repo, mode="outdated"):
         "Plex recently added v20261008_10",
         "library directory v17",
         "playlists",
-        "discovery v18",
-        "listening history v20261011_77",
+        "discovery v19",
+        "listening history v110",
     ]
     names.append("requests" if user.get("admin") or not user else "personal requests")
     if user.get("admin") or user.get("can_library_issues", False):

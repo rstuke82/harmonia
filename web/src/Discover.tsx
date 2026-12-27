@@ -362,7 +362,7 @@ export default function Discover({
         </div>
         {data?.description && <p className="muted">{data.description}</p>}
         {data?.updated_at && <p className="muted">Updated {new Date(data.updated_at * 1000).toLocaleString()}</p>}
-        {!view.artist && !trending && (
+        {!data?.lastfm_disabled && !view.artist && !trending && (
           <p>
             <a href="#account">
               {prefs?.lastfm_username
@@ -392,7 +392,8 @@ export default function Discover({
             Block Artist
           </button>
         )}
-        {data?.refresh_required && (
+        {data?.lastfm_disabled && <p className="muted">Last.fm API access is disabled. Showing saved data only.</p>}
+        {!data?.lastfm_disabled && data?.refresh_required && (
           <p className="muted">
             Saved Last.fm data is not available for this feed yet.{' '}
             {user?.admin && <a href="#settings/tasks">Run Refresh Last.fm in Scheduled Jobs.</a>}
@@ -512,9 +513,12 @@ export default function Discover({
       {data && !view.artist && !initialQuery && data.rows.length > visibleCount && (
         <button onClick={() => setVisibleCount((n) => n + 8)}>Show more albums</button>
       )}
-      {data && !busy && !data.rows.length && !data.refresh_required && !data.connect_required && (
-        <p>No albums match your current preferences.</p>
-      )}
+      {data &&
+        !busy &&
+        !data.rows.length &&
+        !data.lastfm_disabled &&
+        !data.refresh_required &&
+        !data.connect_required && <p>No albums match your current preferences.</p>}
       {data && (
         <p>
           <a href="https://www.last.fm" target="_blank" rel="noreferrer">
@@ -624,8 +628,13 @@ function HistoryGaps({ canRequest, onRequest }: { canRequest: boolean; onRequest
         </small>
       )}{' '}
       {!data && !error && <p role="status">Loading saved listening history…</p>}
-      {data?.refresh_required && <p>Listening history has not been refreshed for the current Last.fm settings yet.</p>}
-      {data && !data.refresh_required && !data.rows.length && (
+      {data?.lastfm_disabled && (
+        <p className="muted">Last.fm API access is disabled. Saved listening history is retained.</p>
+      )}
+      {!data?.lastfm_disabled && data?.refresh_required && (
+        <p>Listening history has not been refreshed for the current Last.fm settings yet.</p>
+      )}
+      {data && !data.lastfm_disabled && !data.refresh_required && !data.rows.length && (
         <p>
           {data.configured
             ? 'No albums need review in your current listening history. Available and ignored albums are hidden.'
@@ -1193,7 +1202,11 @@ export function LastfmSettings() {
       });
       setValue(result);
       setKey('');
-      setMessage('Last.fm settings saved. The next scheduled refresh will use the new history window.');
+      setMessage(
+        result.enabled
+          ? 'Last.fm settings saved. The next scheduled refresh will use the new history window.'
+          : 'Last.fm disabled. Saved information is retained.',
+      );
     } catch (error: any) {
       setMessage(error.message);
     } finally {
@@ -1204,13 +1217,19 @@ export function LastfmSettings() {
     <section className="panel">
       <h2>Last.fm</h2>
       <p>
-        Add the server API key to enable Discover. It is shared across users and never returned to the browser.{' '}
-        <a href="https://www.last.fm/api/account/create" target="_blank" rel="noreferrer">
-          Get a Last.fm API key ↗
-        </a>
+        Last.fm API access is disabled by default. Enable it only if you have working API access. Saved credentials,
+        history and recommendations are retained while disabled.
       </p>
       {value && (
         <form onSubmit={save}>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!value.enabled}
+              onChange={(e) => setValue({ ...value, enabled: e.target.checked })}
+            />
+            Enable Last.fm API access
+          </label>
           <div className="form-grid">
             <label>
               API key
@@ -1270,8 +1289,9 @@ export function LastfmSettings() {
             </label>
           </div>
           <p className="muted">
-            History loads every page in the selected period. All history includes every available scrobble. Progress is
-            saved so interrupted refreshes resume; later refreshes fetch new plays. Follow progress in Activity.
+            When enabled, history loads every page in the selected period. All history includes every available
+            scrobble. Progress is saved so interrupted refreshes resume; later refreshes fetch new plays. Follow
+            progress in Activity.
           </p>
           <button disabled={busy}>{busy ? 'Saving…' : 'Save Last.fm Settings'}</button>
         </form>

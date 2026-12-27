@@ -652,6 +652,15 @@ class Store:
                             (next_run(cron, zone, datetime.fromisoformat(timestamp)), sid),
                         )
                         continue
+                if action == "lastfm_refresh":
+                    from .discover import lastfm_enabled
+
+                    if not lastfm_enabled(self.repository):
+                        db.execute(
+                            "UPDATE schedules SET next_run=? WHERE id=?",
+                            (next_run(cron, zone, datetime.fromisoformat(timestamp)), sid),
+                        )
+                        continue
                 from .accounts import scheduled_members
 
                 scheduled_members(action, sid)
