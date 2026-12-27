@@ -77,6 +77,7 @@ def execute():
                 response.raise_for_status()
                 p.setdefault("source_name", p.get("plex_playlist_name", ""))
                 p["plex_playlist_name"] = name
+                p["personal_name"] = not value.get("restore_source_name")
                 p["custom_name"] = "" if value.get("restore_source_name") else name
                 config.save()
                 count += 1

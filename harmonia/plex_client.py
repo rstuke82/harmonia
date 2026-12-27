@@ -1032,7 +1032,7 @@ class PlexAPI:
         title: str,
         description: str,
         artwork_url: str = None,
-    ):
+    ) -> bool:
         """Update playlist name, description, and optionally artwork."""
 
         try:
@@ -1058,6 +1058,8 @@ class PlexAPI:
                     f"{resp.status_code} {resp.text[:500]}"
                 )
 
+                return False
+
             # Attempt to update artwork if URL provided
             if artwork_url:
                 if self._update_playlist_artwork(
@@ -1066,8 +1068,10 @@ class PlexAPI:
                 ):
                     emit("  ✓ Synced artwork from source")
 
+            return True
         except Exception as e:
             emit(f"Error updating playlist metadata: {e}")
+            return False
 
     @staticmethod
     def _detect_image_dimensions(data: bytes) -> Tuple[Optional[int], Optional[int]]:

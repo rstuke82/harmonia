@@ -33,7 +33,7 @@ def render(description, playlist, source_count, matched_count, missing_count, ig
     )
     original = (description or "").split(MARKER, 1)[0].rstrip()
     detail = (
-        f"Source: {playlist.get('source_url', '')}\n"
+        f"Source: {playlist.get('applied_url') or playlist.get('source_url', '')}\n"
         f"Last successful sync: {readable(playlist.get('last_synced'), tz)}\n"
         f"Next scheduled sync: {upcoming}\n"
         f"Tracks: {source_count} source · {matched_count} matched · {missing_count} missing · {ignored_count} ignored"

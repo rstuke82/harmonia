@@ -18,6 +18,8 @@ _last_download = 0
 _warming = contextvars.ContextVar("warming_saved_pages", default=False)
 COMMON = {
     "playlist_sync_state",
+    "playlist_reviews",
+    "shared_playlists",
     "health",
     "health_attempts",
     "runtime",
@@ -41,6 +43,8 @@ COMMON = {
 }
 PLAYLIST_LIST = {
     "playlist_sync_state",
+    "playlist_reviews",
+    "shared_playlists",
     "runtime",
     "mapping",
     "missing",

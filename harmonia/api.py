@@ -95,6 +95,7 @@ class PlaylistAnalyzeRequest(BaseModel):
 
 
 class PlaylistAddRequest(BaseModel):
+    shared_id: str = Field(default="", max_length=100)
     url: str
     analysis_id: Optional[str] = None
     name: str = Field(default="", max_length=200)
@@ -182,6 +183,15 @@ def _playlist_payload(config: Config, playlist: dict) -> dict:
                 "SELECT next_run,enabled FROM schedules WHERE action='sync' AND scope='all'"
             ).fetchone()
         config._server_next = server[0] if server and server[1] else None
+    if not hasattr(config, "_reviews_view"):
+        from .accounts import root_repository
+
+        config._reviews_view = config.repository.load("playlist_reviews")
+        config._shared_view = root_repository().load("shared_playlists")
+    from .shared_playlists import resolve
+
+    effective_url, shared = resolve(playlist, config._shared_view)
+    review = config._reviews_view.get(key, {})
     sync_state = config.repository.load_one("playlist_sync_state", key, {})
     pending = config._pending_settings_view.get(key, {})
     playlist = {**playlist, **{k: v for k, v in pending.items() if k in ("favorite", "auto_sync")}}
@@ -210,14 +220,22 @@ def _playlist_payload(config: Config, playlist: dict) -> dict:
             if not playlist.get("custom_name") and playlist.get("source_name")
             else playlist.get("plex_playlist_name", "")
         ),
-        "source": playlist.get("source", ""),
-        "source_url": playlist.get("source_url", ""),
+        "source": (
+            "spotify"
+            if "spotify.com" in effective_url or effective_url.startswith("spotify:")
+            else "applemusic"
+        )
+        if (shared or playlist.get("applied_url"))
+        else playlist.get("source", ""),
+        "source_url": effective_url,
+        "review_status": review.get("decision"),
         "source_id": playlist.get("source_id", ""),
         "plex_playlist_id": playlist.get("plex_playlist_id", ""),
         "favorite": playlist.get("favorite", False) is True,
         "auto_sync": playlist.get("auto_sync", True) is not False,
         "last_synced": playlist.get("last_synced"),
-        "ready_to_sync": bool(sync_state.get("error"))
+        "ready_to_sync": review.get("decision") in ("accept", "preserve")
+        or bool(sync_state.get("error"))
         or _has_pending_playlist_changes(playlist, key, drafts),
         "settings_pending": bool(pending),
         "source_name": playlist.get("source_name", ""),
@@ -578,6 +596,19 @@ def add_playlist(request: PlaylistAddRequest):
         playlist_id = Config._extract_id(url, source_type)
         if not playlist_id:
             raise HTTPException(status_code=400, detail="Could not extract playlist ID")
+        if request.shared_id:
+            from .shared_playlists import root_repository, shared_source, canonical
+
+            sources = root_repository().load("shared_playlists")
+            row = sources.get(request.shared_id)
+            if not row or canonical(row["url"]) != url:
+                raise HTTPException(409, "Shared source changed. Refresh and try again.")
+            if any(
+                (shared_source(p, sources) or {}).get("shared_id") == request.shared_id
+                for p in config.config.get("playlists", [])
+            ):
+                raise HTTPException(409, "Already subscribed to this shared playlist.")
+            request.name = row["name"] if row.get("custom_name") else ""
         if config.find_playlist(url):
             raise HTTPException(status_code=409, detail="Playlist is already registered")
 
@@ -687,7 +718,10 @@ def add_playlist(request: PlaylistAddRequest):
                 plex_playlist_id,
             )
             playlist["source_name"] = source_name
-            playlist["custom_name"] = request.name.strip()
+            playlist["shared_id"] = request.shared_id
+            playlist["custom_name"] = "" if request.shared_id else request.name.strip()
+            if request.shared_id:
+                playlist["shared_name"] = request.name.strip()
             playlist["source_owner"] = metadata.get("owner") or metadata.get("curator") or ""
             from .lidarr import state_put
 
@@ -818,22 +852,29 @@ def playlist_health(playlist_key: str, plex_library=None):
         syncer.plex = plex
         jobs.progress("Reading source playlist")
         stage = "source playlist"
-        source_type, source_url, source_api = _source_for_url(playlist.get("source_url", ""))
+        from .shared_playlists import resolve, canonical
+
+        url, shared = resolve(playlist)
+        source_type, source_url, source_api = _source_for_url(url)
         (observed_source_tracks, metadata), source_log = _health_call(
             source_api.get_playlist_tracks,
             source_url,
             fetch_artwork=False,
         )
         mapping_key = _playlist_key(playlist)
-        from .source_observations import validate as validate_source
+        from .source_review import observe
 
-        validate_source(
-            config.repository,
-            mapping_key,
-            observed_source_tracks,
-            metadata,
-            config.source_snapshots.get(mapping_key),
+        replaced = bool(
+            shared
+            and canonical(playlist.get("applied_url") or playlist["source_url"]) != source_url
         )
+        observed_source_tracks, _, pause = observe(
+            config, playlist, mapping_key, observed_source_tracks, metadata, source_url, replaced
+        )
+        if pause:
+            config.repository.record_health_attempt(mapping_key)
+            jobs.output(pause["summary"])
+            return pause
         from .playlist_overlays import apply as apply_playlist_overlay
 
         source_tracks = apply_playlist_overlay(
@@ -1919,6 +1960,24 @@ def run_schedule(schedule_id: str):
     return store.get(store.enqueue(schedule["action"], data))
 
 
+def _batch_result(results, total):
+    result = {"playlists": results, "total": total}
+    count = 0
+    for row in results:
+        detail = row.get("result") or {}
+        summary = detail.get("summary")
+        count += bool(
+            detail.get("needs_review")
+            or (isinstance(summary, dict) and summary.get("needs_review"))
+        )
+    if count:
+        result.update(
+            needs_review=count,
+            summary=f"Needs Review — {count} of {total} playlists paused. Review changes in Playlists.",
+        )
+    return result
+
+
 def _health_batch(playlists, config):
     """Three read-only checks at a time; persist each completion and drain on cancel."""
     ctx = jobs.current()
@@ -1954,7 +2013,7 @@ def _health_batch(playlists, config):
             if ctx:
                 ctx.checkpoint()
             result = playlist_health(_playlist_key(playlist), plex_library=plex_library)
-            jobs.activity(mode="completed", stage="Health check complete")
+            jobs.activity(mode="completed", stage=result.get("summary") or "Health check complete")
             return {
                 "key": _playlist_key(playlist),
                 "name": playlist.get("plex_playlist_name"),
@@ -2010,7 +2069,7 @@ def _health_batch(playlists, config):
         raise ValueError(
             f"{sum(not r['ok'] for r in results)} of {len(results)} playlists failed. See job results and logs."
         )
-    return {"playlists": results, "total": len(playlists)}
+    return _batch_result(results, len(playlists))
 
 
 def execute_job(action, payload):
@@ -2262,8 +2321,12 @@ def _execute_job(action, payload):
                     "result": result,
                 }
             )
-            jobs.activity(mode="completed", stage="Playlist completed")
-            jobs.output("✓ Playlist completed: " + playlist.get("plex_playlist_name", ""))
+            stats = result.get("summary") or {}
+            label = stats.get("summary") if isinstance(stats, dict) else None
+            jobs.activity(mode="completed", stage=label or "Playlist completed")
+            jobs.output(
+                (label or "✓ Playlist completed") + ": " + playlist.get("plex_playlist_name", "")
+            )
         except Exception as exc:
             message = redact(getattr(exc, "detail", str(exc)), config)
             results.append(
@@ -2283,7 +2346,7 @@ def _execute_job(action, payload):
         raise ValueError(
             f"{sum(not r['ok'] for r in results)} of {len(results)} playlists failed. See job results and logs."
         )
-    return {"playlists": results, "total": len(playlists)}
+    return _batch_result(results, len(playlists))
 
 
 # Compatibility URLs now return 202 + a durable job; poll /api/jobs/{id}.
@@ -2578,6 +2641,7 @@ def remove_selected(request):
                         "missing",
                         "match_metadata",
                         "source_snapshots",
+                        "playlist_reviews",
                         "playlist_overlays",
                         "ignored_tracks",
                         "health",
@@ -2645,6 +2709,7 @@ def remove_playlist(playlist_key: str):
                 "missing",
                 "match_metadata",
                 "source_snapshots",
+                "playlist_reviews",
                 "playlist_overlays",
                 "ignored_tracks",
                 "health",
@@ -2750,6 +2815,9 @@ def _register_routes():
     from .shared_playlists import register as register_shared
 
     register_shared(app)
+    from .source_review import register as register_reviews
+
+    register_reviews(app)
 
     from .recreate import register as register_recreate
 

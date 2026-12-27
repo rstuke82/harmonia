@@ -5,6 +5,7 @@ import json
 FIELDS = (
     "summary",
     "partial_success",
+    "needs_review",
     "pending",
     "key",
     "name",

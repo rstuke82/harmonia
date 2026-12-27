@@ -149,6 +149,61 @@ class Beta3(MultiUser):
                 self.repo.load_one("shared_playlists", "example")["url"], source["url"]
             )
 
+    def test_edit_shared_url_validation_and_legacy_subscription(self):
+        from harmonia.shared_playlists import resolve
+
+        old = "https://music.apple.com/us/playlist/test/pl.original"
+        new = "https://open.spotify.com/playlist/" + "a" * 22
+        source = {"url": old, "name": "Shared", "custom_name": True}
+        path = "/api/shared-playlists/example/name"
+        with patch("harmonia.shared_playlists.root_repository", return_value=self.repo):
+            state_put(self.repo, "shared_playlists", "example", source)
+            self.assertEqual(self.call(path, "PUT", self.a, {"name": "No", "url": new})[0], 403)
+            self.assertEqual(
+                self.call(path, "PUT", self.admin, {"name": "No", "url": "https://example.org"})[0],
+                422,
+            )
+            with patch("harmonia.api.SpotifyAPI.get_playlist_tracks", return_value=([], {})):
+                self.assertEqual(
+                    self.call(path, "PUT", self.admin, {"name": "No", "url": new})[0], 422
+                )
+            self.assertEqual(self.repo.load_one("shared_playlists", "example"), source)
+            with patch(
+                "harmonia.api.SpotifyAPI.get_playlist_tracks",
+                return_value=([{"title": "New", "artist": "Artist"}], {"name": "Provider name"}),
+            ):
+                status, data = self.call(path, "PUT", self.admin, {"name": "Updated", "url": new})
+                self.assertEqual(status, 200, data)
+            self.assertEqual(data["id"], "example")
+            playlist = {"source": "applemusic", "source_id": "pl.original", "source_url": old}
+            self.assertEqual(resolve(playlist)[0], new)
+            self.assertEqual(resolve({**playlist, "shared_id": ""})[0], old)
+            with accounts.as_user(self.a):
+                c = Config()
+                c.config["playlists"] = [playlist]
+                c.save()
+            self.assertTrue(self.call("/api/shared-playlists", user=self.a)[1][0]["subscribed"])
+            self.assertFalse(self.call("/api/shared-playlists", user=self.b)[1][0]["subscribed"])
+            self.assertEqual(
+                self.call(path, "PUT", self.admin, {"name": None})[1]["name"], "Provider name"
+            )
+
+    def test_playlist_review_account_boundary_and_stale_decisions(self):
+        path = "/api/source-review/spotify:one"
+        with accounts.as_user(self.a):
+            repo = accounts.personal_repository()
+            repo.put(
+                "playlist_reviews",
+                "spotify:one",
+                {"revision": "abc", "decision": "pending", "blocked": False},
+            )
+        self.assertEqual(self.call(path, user=self.b)[1], {})
+        body = {"revision": "abc", "decision": "keep"}
+        self.assertEqual(self.call(path, "PUT", self.b, body)[0], 409)
+        self.assertEqual(self.call(path, "PUT", self.a, {**body, "revision": "wrong"})[0], 409)
+        self.assertEqual(self.call(path, "PUT", self.a, body)[0], 200)
+        self.assertEqual(self.call(path, user=self.a)[1]["decision"], "keep")
+
     def test_names(self):
         from harmonia.source_names import clean
 

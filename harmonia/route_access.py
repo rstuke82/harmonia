@@ -15,6 +15,8 @@ PUBLIC_ROUTES = {
 }
 
 MEMBER_ROUTES = {
+    ("GET", "/api/source-review/{key}"),
+    ("PUT", "/api/source-review/{key}"),
     ("POST", "/api/account/manual-matches/remove"),
     ("GET", "/api/account/manual-matches"),
     ("PUT", "/api/account/api-key/scopes"),
@@ -137,6 +139,7 @@ KEY_SESSION_ONLY = {
     "/api/auth/logout",
 }
 PLAYLIST_WRITES = {
+    ("PUT", "/api/source-review/{key}"),
     ("POST", "/api/account/manual-matches/remove"),
     ("POST", "/api/sync/automatic"),
     ("POST", "/api/v1/playlists"),

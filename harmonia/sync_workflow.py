@@ -48,7 +48,17 @@ class PlaylistWorkflow:
 
         self._repair_source_entry(playlist_entry, source_type, playlist_id, canonical_url, dry_run)
 
-        source_url = canonical_url
+        from .shared_playlists import resolve, canonical, apply_shared
+
+        source_url, shared = resolve(playlist_entry)
+        replaced = False
+        if shared or playlist_entry.get("applied_url"):
+            from .playlist_urls import canonical_playlist
+
+            source_type, source_url = canonical_playlist(source_url)
+            replaced = source_url != canonical(playlist_entry.get("applied_url") or canonical_url)
+        else:
+            source_url = canonical_url
 
         plex_playlist_id = playlist_entry["plex_playlist_id"]
         playlist_name = playlist_entry["plex_playlist_name"]
@@ -95,18 +105,22 @@ class PlaylistWorkflow:
 
         jobs.output(f"Source fetch completed in {time.monotonic() - source_started:.2f}s")
         match_started = time.monotonic()
-        mapping_key = f"{source_type}:{playlist_id}"
+        mapping_key = f"{playlist_entry['source']}:{playlist_id}"
+        from .source_review import observe
 
-        observed_source_tracks = source_tracks
-        from .source_observations import validate as validate_source
-
-        complete = validate_source(
-            self.config.repository,
+        observed_source_tracks, complete, pause = observe(
+            self.config,
+            playlist_entry,
             mapping_key,
-            observed_source_tracks,
+            source_tracks,
             metadata,
-            self.config.source_snapshots.get(mapping_key),
+            source_url,
+            replaced,
+            dry_run,
         )
+        if pause:
+            jobs.output(pause["summary"])
+            return {**self._run_stats(), **pause}
 
         if not dry_run:
             from .source_history import record
@@ -149,6 +163,9 @@ class PlaylistWorkflow:
         jobs.output(
             f"Matching and library preparation completed in {time.monotonic() - match_started:.2f}s"
         )
+        if replaced and not matched_tracks:
+            jobs.output("Replacement source has no Plex matches. Existing playlist left unchanged.")
+            return self._run_stats(errors=1)
         self._store_unmatched(
             mapping_key,
             unmatched,
@@ -200,6 +217,8 @@ class PlaylistWorkflow:
             emit("⚠ No matched tracks; Plex playlist left unchanged.")
 
         jobs.progress("Updating playlist metadata and artwork", check=False)
+        before_metadata = playlist_entry.copy()
+        apply_shared(playlist_entry, shared, source_url)
         playlist_entry["source_name"] = repair_text(
             metadata.get("name", "") or playlist_entry.get("source_name") or playlist_name
         )
@@ -209,7 +228,9 @@ class PlaylistWorkflow:
             or playlist_entry.get("source_owner", "")
         )
         playlist_entry["plex_playlist_name"] = (
-            playlist_entry.get("custom_name") or playlist_entry["source_name"]
+            playlist_entry.get("custom_name")
+            or playlist_entry.get("shared_name")
+            or playlist_entry["source_name"]
         )
 
         image_url = metadata.get(
@@ -235,12 +256,19 @@ class PlaylistWorkflow:
             mapping_key,
             operation_error,
         )
-        self._save_source_snapshot(
-            mapping_key,
-            observed_source_tracks,
-        )
+        if operation_error and shared:
+            playlist_entry.clear()
+            playlist_entry.update(before_metadata)
+        else:
+            self._save_source_snapshot(mapping_key, observed_source_tracks)
 
         self.config.save()
+        if not operation_error:
+            from .source_review import clear, NAMESPACE
+
+            review = self.config.repository.load_one(NAMESPACE, mapping_key, {})
+            if review.get("decision") in ("accept", "preserve"):
+                clear(self.config.repository, mapping_key, review["revision"])
         try:
             from .sync_projection import update as publish_sync_page
 
@@ -390,11 +418,12 @@ class PlaylistWorkflow:
                 )
                 emit("Could not verify synced playlist:", exc)
         if not operation_error:
+            previous_sync = playlist_entry.get("last_synced")
             playlist_entry["last_synced"] = datetime.now().astimezone().isoformat()
             playlist_entry["ready_to_sync"] = False
             from .playlist_description import render
 
-            plex.update_playlist_metadata(
+            updated = plex.update_playlist_metadata(
                 plex_playlist_id,
                 playlist_entry["plex_playlist_name"],
                 render(
@@ -407,6 +436,11 @@ class PlaylistWorkflow:
                 ),
                 metadata.get("image_url", ""),
             )
+            if updated is False and playlist_entry.get("shared_id"):
+                playlist_entry["last_synced"] = previous_sync
+                playlist_entry["ready_to_sync"] = True
+                emit("Plex could not confirm the shared playlist metadata update. Retry sync.")
+                return True
         return operation_error
 
     def _sync_summary(

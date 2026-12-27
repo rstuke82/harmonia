@@ -137,3 +137,50 @@ class SyncOutcomes(unittest.TestCase):
         publish.assert_not_called()
         self.assertEqual(self.repo.load("health"), {})
         self.assertEqual(self.playlist["last_synced"], "previous")
+
+    def test_shared_rename_targets_same_plex_id_and_preserves_personal_name(self):
+        source = {
+            "url": self.playlist["source_url"],
+            "initial_name": "Test",
+            "name": "New shared name",
+            "custom_name": True,
+        }
+        self.repo.put("shared_playlists", "source", source)
+        self.playlist["custom_name"] = "Test"
+        with patch("harmonia.shared_playlists.root_repository", return_value=self.repo):
+            self.run_sync(["a", "b", "a"])
+            self.assertEqual(
+                self.plex.update_playlist_metadata.call_args.args[:2],
+                ("destination", "New shared name"),
+            )
+            self.assertEqual(self.playlist["shared_id"], "source")
+            self.playlist["custom_name"] = "Personal"
+            self.run_sync(["a", "b", "a"])
+            self.assertEqual(
+                self.plex.update_playlist_metadata.call_args.args[:2], ("destination", "Personal")
+            )
+            self.plex.create_playlist.assert_not_called()
+
+    def test_replacement_source_pauses_before_plex_and_applies_on_approval(self):
+        url = "https://open.spotify.com/playlist/" + "a" * 22
+        source = {
+            "url": url,
+            "initial_url": self.playlist["source_url"],
+            "name": "Shared",
+            "custom_name": True,
+        }
+        self.repo.put("shared_playlists", "source", source)
+        self.cfg.source_snapshots[self.key] = self.tracks[:1]
+        with patch("harmonia.shared_playlists.root_repository", return_value=self.repo):
+            result, _, _ = self.run_sync(["a", "b", "a"])
+            self.assertTrue(result["needs_review"])
+            self.plex.replace_playlist_tracks.assert_not_called()
+            self.plex.update_playlist_metadata.assert_not_called()
+            self.cfg.save.assert_not_called()
+            saved = self.repo.load_one("playlist_reviews", self.key)
+            self.repo.put("playlist_reviews", self.key, {**saved, "decision": "accept"})
+            result, _, _ = self.run_sync(["a", "b", "a"])
+            self.assertEqual(result["errors"], 0)
+            self.assertEqual(self.playlist["applied_url"], url)
+            self.assertEqual(self.playlist["plex_playlist_id"], "destination")
+            self.assertFalse(self.repo.load_one("playlist_reviews", self.key))
