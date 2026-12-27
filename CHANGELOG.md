@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.110 · Beta — 2026-12-27
+
+- Reconcile old waiting requests without active queue entries every 15 minutes instead of every 30 seconds. Keep active downloads/imports, confirmed searches, finalization and newly observed events responsive.
+- Coalesce unchanged routine request-check timestamps to at most one persisted update per 15 minutes; save real status changes and explicit refreshes immediately, retaining webhook conflict protection.
+- Disable Last.fm API access by default, including on upgrades. Preserve saved credentials, preferences, history, recommendations, links and artist metadata. Skip Last.fm scheduled/startup refreshes and metadata enrichment while disabled, and continue to show saved Discovery data. An administrator may explicitly opt in again in Settings.
+
+
 ## 1.0.0.109 · Beta — 2026-10-18
 
 - Poll unfinished requests every 30 seconds and reconcile idle request history every 15 minutes; react sooner to new request and webhook events.

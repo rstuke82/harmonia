@@ -1,5 +1,12 @@
 # To do
 
+- [x] **Idle request polling and write amplification.** Build 110 distinguishes active work from old waiting records and coalesces unchanged routine checks. Regression tests pass; verify job frequency and database timings on the deployment.
+- [x] **Last.fm availability.** Disable API access by default in Build 110, preserve historical data and existing settings, and skip refresh/enrichment work while disabled.
+- [ ] **Last.fm replacement (deferred).** Evaluate subscription-free metadata and recommendation providers separately; do not introduce a replacement or paid dependency in Build 110.
+- [ ] **Build 110 deployment acceptance.** Check request job cadence, pending/failed request visibility, Plex finalization and Library/foreground latency during idle and active jobs. Compare phase-level CPU and SQLite timings before changing lock architecture. Scan the exact runtime image.
+- [ ] **Remaining maintenance work (deferred).** Frontend formatting, behavior-preserving complex function splits, targeted Plex coverage, Docker Scout fork-PR handling, route authorization matrix coverage and debug lookup caching. Profile contention before modifying locking.
+
+
 - [x] **M2 — Refactor the sync engine.** Split saved match state, source observations, matching and sync workflow into focused modules. Separate identity repair, dry-run reporting, verification and output phases; retain the Syncer API, destination locks and recovery. Implemented in build 103.
 
 - [x] **Remaining audit code changes.** Job budgets, strict quality gates, runtime logging, provider/sync coverage, descriptive tests, asset cleanup, RapidFuzz and authenticated runtime pins are implemented in build 103. See AUDIT.md for validation and operational limits.

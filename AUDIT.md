@@ -1,4 +1,4 @@
-# Audit status — build 1.0.0.109
+# Audit status — build 1.0.0.110
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending: local Docker Scout requires a Docker login. This is not a clean-scan result.
 
@@ -40,6 +40,9 @@ The code changes for the tracked findings are implemented. A new vulnerability s
 | H6 | Strict lint, formatting and coverage checks are required in CI. Both architecture Scout steps passed on the published revision; a fresh scan is required after pushing this build. |
 
 ## Validation
+
+Build 110: based on the verified v1.0.0.109 Git tag. Python 3.12 local verification: 1,016 backend tests pass at 75.5% overall coverage; all per-module coverage minimums pass. Strict lint/formatting, 30 frontend regression checks and the production frontend build pass. Regression coverage includes idle vs active request scheduling, timestamp write coalescing, webhook conflict protection, opt-in Last.fm API access, scheduled and manual refresh gating, and saved-data retention. No security boundary files or runtime dependencies changed. The previously deployed Build 109 showed frequent idle request polling despite no queue entries; these source-level corrections still require live deployment measurement. No new Docker image, Scout scan, production CSP browser run, or live Plex/Lidarr acceptance test was performed for Build 110.
+
 
 Build 109: the Python 3.12 container coverage run passes 1,006 tests at 75.2% overall coverage. Strict lint/formatting, 29 frontend checks and the production frontend build pass. The final shared-settings cache fix also passes its targeted regression tests.
 
