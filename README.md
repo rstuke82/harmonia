@@ -11,7 +11,7 @@ Bring your playlists into your own music library. Harmonia matches source tracks
 - **Playlist syncing:** Import public Spotify and Apple Music playlists, or create playlists from text. Sync manually or on a schedule.
 - **Match review:** Compare Plex candidates, including track durations, and save manual selections. Review missing tracks, manage artist aliases, and ignore tracks or block artists.
 - **Discovery:** Browse recently added albums, recent requests, and optional Last.fm recommendations and listening history.
-- **Album requests:** Find releases using MusicBrainz and request albums through an optional Lidarr integration.
+- **Album requests:** Find releases using MusicBrainz and request albums through an optional Lidarr integration. To verify a single request, open **Requests → ⋯ → Recheck Lidarr** as an administrator. If the album is missing, choose **Re-add to Lidarr** and review the release before confirming. Rechecking alone never adds an album.
 - **Library review:** Browse saved library inventory, review availability and associations, and investigate library issues.
 - **Multiple users:** Plex sign-in, personal playlists, administrator-managed permissions, and album request approval.
 - **Background work:** Scheduled tasks, visible job progress, activity logs, and persistent job history. Interrupted bulk metadata refreshes resume after restart, retaining completed artists and retrying unfinished or failed artists.

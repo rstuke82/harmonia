@@ -1,7 +1,8 @@
 # To do
 
 - [x] **Automated beta publishing.** Workflow prepared to publish the two verified native runtime images to GHCR only after the existing validation and security gates pass. No local Docker required.
-- [ ] **First automated publication.** Confirm GHCR repository package write access, existing Scout secrets, both architecture checks, successful publication and the live image version before updating the LXC.
+- [x] **First automated publication.** Build 110 passed both architecture scans, published to GHCR and was verified on the LXC.
+- [ ] **Build 111 live verification.** Repeat the failing health check and recheck the missing album. Verify the original request survives and any re-add requires explicit review.
 
 - [x] **Idle request polling and write amplification.** Build 110 distinguishes active work from old waiting records and coalesces unchanged routine checks. Regression tests pass; verify job frequency and database timings on the deployment.
 - [x] **Last.fm availability.** Disable API access by default in Build 110, preserve historical data and existing settings, and skip refresh/enrichment work while disabled.

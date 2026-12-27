@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.111 · Beta — 2026-12-27
+
+- Continue matching when a source or catalog artist is blank. Health checks now distinguish matching errors from Plex response errors.
+- Show **Missing from Lidarr** when a failed download loses its album link. Retain the previous failure, requesters and original request date on re-add.
+- Add **Recheck Lidarr** to the administrator request menu. Check the live album list, saved ID and queue before releasing a stale link.
+
 ## 1.0.0.110 · Beta — 2026-12-27
 
 - Update Pillow to 13.0.0, certifi to 2026.11.20 and Soup Sieve to 4.1.6 to address Docker Scout findings before publication.
