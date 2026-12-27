@@ -70,3 +70,46 @@ jobs:
           docker save harmonia:ci -o verification/image.tar
           chmod 644 verification/image.tar
           docker run --rm -v "$PWD/verification:/scan:ro" -e DOCKER_SCOUT_HUB_USER -e DOCKER_SCOUT_HUB_PASSWORD docker/scout-cli:1.25.0@sha256:d385046155c692ff5f4752fc32d612202a9211ae2c7904ae52bb65f9e1dc620a cves --exit-code --only-severity critical,high archive:///scan/image.tar
+
+      # Export the exact tarball that passed Scout, not a fresh rebuild.
+      - name: Checksum verified image
+        if: github.repository == 'rstuke82/harmonia' && github.ref == 'refs/heads/beta' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: |
+          cd verification
+          sha256sum image.tar > image.tar.sha256
+      - name: Retain verified image for publishing
+        if: github.repository == 'rstuke82/harmonia' && github.ref == 'refs/heads/beta' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: verified-image-${{ matrix.runner }}
+          path: |
+            verification/image.tar
+            verification/image.tar.sha256
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 1
+          overwrite: true
+  publish-beta:
+    name: Publish tested beta image
+    if: github.repository == 'rstuke82/harmonia' && github.ref == 'refs/heads/beta' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [quality, browser, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: harmonia-beta-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (Node.js 24)
+        with:
+          persist-credentials: false
+      - name: Retrieve verified runtime images
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: verified-image-*
+          path: ${{ runner.temp }}/verified-images
+      - name: Publish exact scanned images to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -m scripts.publish_beta "$RUNNER_TEMP/verified-images"

@@ -1,5 +1,8 @@
 # To do
 
+- [x] **Automated beta publishing.** Workflow prepared to publish the two verified native runtime images to GHCR only after the existing validation and security gates pass. No local Docker required.
+- [ ] **First automated publication.** Confirm GHCR repository package write access, existing Scout secrets, both architecture checks, successful publication and the live image version before updating the LXC.
+
 - [x] **Idle request polling and write amplification.** Build 110 distinguishes active work from old waiting records and coalesces unchanged routine checks. Regression tests pass; verify job frequency and database timings on the deployment.
 - [x] **Last.fm availability.** Disable API access by default in Build 110, preserve historical data and existing settings, and skip refresh/enrichment work while disabled.
 - [ ] **Last.fm replacement (deferred).** Evaluate subscription-free metadata and recommendation providers separately; do not introduce a replacement or paid dependency in Build 110.

@@ -166,6 +166,12 @@ Configure the corresponding path mapping in Harmonia's library-management settin
 
 Local scans and duplicate verification provide diagnostic evidence. They do not delete, move, or retag music files. Start scans from Settings → Jobs & Cache and review the results in Issues.
 
+## Beta image publishing (maintainers)
+
+Pushing to `beta` in the upstream repository runs the existing Runtime image security workflow. Both native AMD64 and ARM64 runtime images must pass quality, browser, runtime, frontend and Docker Scout checks before the publishing job runs. It publishes the verified image archives (not a rebuild) as a multi-platform image to GHCR with the `beta`, numeric version and source-commit tags. The stable `latest` tag is never changed. Stale workflow reruns do not promote an older Git revision over the current beta.
+
+The publishing job uses GitHub's per-workflow token with package-write permission; no local Docker installation is needed. For an existing GHCR package, grant this repository write access in **Package settings → Manage Actions access** if necessary. Keep the repository's existing Docker Scout credentials configured as Actions secrets. A failed validation or scan blocks publishing; check the workflow result and the published image before updating a deployment.
+
 ## Updates and backups
 
 Before updating, create a backup in Settings → Backups and download it to a private location. Backups contain service credentials and should not be committed to Git or shared with bug reports. Harmonia backups do not include your music files or Plex's own database.

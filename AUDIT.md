@@ -41,6 +41,8 @@ The code changes for the tracked findings are implemented. A new vulnerability s
 
 ## Validation
 
+The Build 110 beta publishing workflow adds an isolated package-write job requiring success of all existing checks. It imports checksummed archives of the two actual scanned runtime images, validates labels and platform identities, and promotes only the upstream beta revision. The workflow, archive checks, stale-run guards and digest promotion have local regression coverage. All 1,023 backend tests pass at 75.5% overall coverage after the publishing change; existing module coverage floors and strict lint pass. The first real GitHub Actions run and GHCR push remain pending.
+
 Build 110: based on the verified v1.0.0.109 Git tag. Python 3.12 local verification: 1,016 backend tests pass at 75.5% overall coverage; all per-module coverage minimums pass. Strict lint/formatting, 30 frontend regression checks and the production frontend build pass. Regression coverage includes idle vs active request scheduling, timestamp write coalescing, webhook conflict protection, opt-in Last.fm API access, scheduled and manual refresh gating, and saved-data retention. No security boundary files or runtime dependencies changed. The previously deployed Build 109 showed frequent idle request polling despite no queue entries; these source-level corrections still require live deployment measurement. No new Docker image, Scout scan, production CSP browser run, or live Plex/Lidarr acceptance test was performed for Build 110.
 
 
