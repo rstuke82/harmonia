@@ -7,7 +7,7 @@ import inspect
 import json
 import threading
 import time
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from .accounts import actor, personal_repository, root_repository, users, as_user
 
 _providers = {}
@@ -319,7 +319,8 @@ def saved(name, deps=COMMON, enabled=None):
                 return JSONResponse(
                     {"preparing": True, "job_id": job_id}, status_code=202, headers=headers
                 )
-            return JSONResponse(json.loads(row["data"]), headers=headers)
+            # This account- and permission-scoped projection is already serialized.
+            return Response(row["data"], media_type="application/json", headers=headers)
 
         _readers[name] = read
         read.__signature__ = signature
@@ -359,7 +360,7 @@ def execute(payload):
         progress("Preparing " + label + "…")
         try:
             data = fn(**json.loads(row["params"]))
-            encoded = json.dumps(data, ensure_ascii=False)
+            encoded = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             with repo.connect() as db:
                 db.execute(
                     "UPDATE prepared_views SET data=?,revision=?,updated_at=?,error=NULL WHERE key=? AND job_id=?",
@@ -420,7 +421,7 @@ def startup_pages(repo, mode="outdated"):
     ]
     names.append("requests" if user.get("admin") or not user else "personal requests")
     if user.get("admin") or user.get("can_library_issues", False):
-        names.append("library issues v20261008_14")
+        names.append("library issues v112")
     for name in names:
         reader = _readers.get(name)
         if not reader:
@@ -468,7 +469,7 @@ def publish(repo, name, params, data):
     )
     key = hashlib.sha256(identity.encode()).hexdigest()
     stamp = revision(repo, _providers[name][1])
-    encoded = json.dumps(data, ensure_ascii=False)
+    encoded = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     with _lock, repo.connect() as db:
         db.execute("BEGIN IMMEDIATE")
         old = db.execute("SELECT job_id FROM prepared_views WHERE key=?", (key,)).fetchone()

@@ -81,6 +81,9 @@ class SavedViewDemand(unittest.TestCase):
             saved_views.tick(self.store)
 
     def test_poll_bookkeeping_does_not_invalidate_history_but_requests_still_change(self):
+        from harmonia import api  # Register the actual route even in isolated runs.
+
+        self.assertIsNotNone(api.app)
         actual_deps = saved_views._providers["listening history v110"][1]
         history = saved_views.revision(self.repo, actual_deps)
         discovery = saved_views.revision(self.repo, saved_views.DISCOVER)
@@ -117,6 +120,17 @@ class SavedViewDemand(unittest.TestCase):
         self.assertEqual(
             self.store.get(json.loads(response.body)["job_id"])["payload"]["view_priority"], 0
         )
+
+    def test_cached_response_serves_stored_json_without_reencoding(self):
+        read, calls = self.provider()
+        state_put(self.repo, "inventory", "plex", {"name": "Été", "tracks": ["A", "B"]})
+        self.finish(read())
+        response = read()
+        row = saved_views.load_row(self.repo, response.headers["x-saved-view"])
+        self.assertEqual(response.body, row["data"].encode())
+        self.assertEqual(response.headers["content-type"], "application/json")
+        self.assertEqual(json.loads(response.body)["inventory"]["plex"]["name"], "Été")
+        self.assertEqual(len(calls), 1)
 
     def test_stale_saved_data_remains_available_and_queued_revisions_coalesce(self):
         read, calls = self.provider()

@@ -15,6 +15,28 @@ class MemberAccess(auth_tests.MultiUser):
         status, raw = asyncio.run(self.http(path, method, user or self.a, body=body))
         return status, json.loads(raw)
 
+    def test_incomplete_plex_track_reports_missing_fields_without_member_paths(self):
+        from harmonia.library import issues, public_library
+
+        track = {
+            "plex_id": "1351123",
+            "title": "Lead Me On",
+            "artist": " ",
+            "album": "",
+            "files": ["/private/song.flac"],
+        }
+        plex = {
+            "machine_identifier": "test",
+            "rows": [track, dict(track, plex_id="2", artist="Artist", album="Album", files=[])],
+        }
+        with patch("harmonia.file_tools.settings", return_value={}):
+            rows = issues({"tracks": [], "links": {}, "pending": True}, plex)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["issue"], "Incomplete Plex metadata")
+        self.assertIn("artist, album", rows[0]["reason"])
+        self.assertIn("1351123", rows[0]["plex_url"])
+        self.assertNotIn("/private/", json.dumps(public_library(rows)))
+
     def test_issues_permission_is_checked_before_preparation_and_revocation(self):
         for path in ["/api/library/issues", "/api/library/scan-status"]:
             status, _ = self.call(path)

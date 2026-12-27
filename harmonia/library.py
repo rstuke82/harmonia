@@ -171,6 +171,22 @@ def issues(ctx, plex, identities=None):
             }
         )
 
+    for track in plex.get("rows", []):
+        missing = [
+            field
+            for field in ("title", "artist", "album")
+            if not str(track.get(field) or "").strip()
+        ]
+        if missing:
+            add(
+                "Incomplete Plex metadata",
+                track,
+                "Missing "
+                + ", ".join(missing)
+                + " in the saved Plex track. Review the tags in Plex.",
+                track.get("files", []),
+            )
+
     for f, ps in paths.items():
         album_groups = {}
         for p in ps:
@@ -1105,7 +1121,7 @@ def register(app):
         return {"enabled": settings()["audit_enabled"]}
 
     @app.get("/api/library/issues")
-    @saved("library issues v20261008_14", LIBRARY)
+    @saved("library issues v112", LIBRARY)
     def issue_view(refresh: bool = False):
         data = cached_library(refresh)
         if not can_issues():
