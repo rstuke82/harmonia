@@ -1,6 +1,10 @@
-# Audit status — build 1.0.0.112
+# Audit status — build 1.0.0.113
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 113
+
+Shared source edits require administrator access. Replacement URLs go through provider validation and duplicate checks. Review decisions belong to the member account and are bound to the source URL, Plex playlist and compared track lists. Sync rechecks the decision before writing. A known short response cannot be approved.
 
 ## Build 112
 

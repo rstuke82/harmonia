@@ -119,7 +119,9 @@ Administrators manage additional users and their permissions through Users. New 
 
 ### Playlists
 
-Administrators can use **Settings → Shared Playlist Sources → Manage shared sources → ⋯** to rename a source or reset its original name. Members see the new name when browsing, previewing or adding a copy. Existing Plex copies keep their names. Resetting a custom name without a stored original requires a successful provider lookup.
+Administrators can use **Settings → Shared Playlist Sources → Manage shared sources → ⋯ → Edit shared source** to change the name and URL. Subscribers follow the new URL on sync. Harmonia renames the existing Plex playlist on the next successful sync unless the member has chosen a personal name. For older copies without a subscription ID, Harmonia infers membership from the original provider and playlist ID and treats a name matching the original shared title as inherited.
+
+Open **Review changes** on the playlist when a replacement source changes its tracks or a shorter list cannot be verified. Compare additions, removals and moves. **Retry** checks again. **Keep Existing** pauses updates for that list. **Accept changes & sync** uses the reviewed list. **Preserve missing tracks & sync** keeps missing tracks at the end on future syncs. Empty responses and responses below a declared total cannot be accepted.
 
 Open Playlists and add a public Spotify or Apple Music playlist URL, or choose Create from Text. Review the destination name and sync settings, then follow the background job in Jobs.
 

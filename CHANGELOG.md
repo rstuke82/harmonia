@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.113 · Beta — 2026-12-27
+
+- Edit a shared source’s name and URL together. Update subscribed Plex playlists in place on sync and retain personal names.
+- Show Needs Review for uncertain removals and changed replacement lists. Let each member retry, keep the current playlist, accept changes or preserve missing tracks.
+
 ## 1.0.0.112 · Beta — 2026-12-27
 
 - Load job and playlist schedules in batches, keep the previous schedule view available during refresh, and show administrators the interval between recent successful Lidarr checks.
