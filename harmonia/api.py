@@ -852,6 +852,7 @@ def playlist_health(playlist_key: str, plex_library=None):
                 detail="The selected Plex music library returned no tracks. Check the library selection in Settings → Plex.",
             )
 
+        stage = "track matching"
         match_result, match_log = _health_call(
             syncer._match_source_tracks,
             source_tracks,
@@ -966,6 +967,8 @@ def playlist_health(playlist_key: str, plex_library=None):
     except Exception as exc:
         if isinstance(exc, HTTPException):
             message = str(exc.detail)
+        elif stage == "track matching":
+            message = "Could not compare the source tracks with the saved music catalog."
         elif isinstance(exc, PlexDiagnosticError) or stage.startswith("Plex"):
             message = plex_error(exc)
         else:

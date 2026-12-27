@@ -27,6 +27,17 @@ def exhaustive(source, tracks, limit):
 
 
 class BoundedMatching(unittest.TestCase):
+    def test_empty_artist_evidence_does_not_abort_fallback(self):
+        for artist in ("", "   "):
+            self.assertEqual(Matcher._artist_score(artist, "Artist"), 0)
+            self.assertEqual(Matcher._artist_score("Artist", artist), 0)
+            self.assertEqual(Matcher._artist_score(artist, artist), 0)
+        source = {"title": "Missing", "artist": "Artist"}
+        blank = {"title": "Lead Me On", "artist": "", "album": "", "plex_id": "1"}
+        self.assertIsNone(Matcher._match_catalog_track(source, [blank]))
+        valid = {**source, "plex_id": "2"}
+        self.assertEqual(Matcher._match_catalog_track(source, [blank, valid]), "2")
+
     def corpus(self):
         rng = random.Random(106)
         titles = [

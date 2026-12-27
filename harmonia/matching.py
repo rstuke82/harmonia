@@ -648,6 +648,9 @@ class Matcher:
             )
         )
 
+        # Empty normalized credits supply no artist evidence.
+        if not source_variants or not plex_variants:
+            return 0
         return max(
             fuzz.ratio(source_variant, plex_variant)
             for source_variant in source_variants
