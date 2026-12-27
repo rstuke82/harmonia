@@ -192,6 +192,13 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
             </table>
           </div>
           {!data && !error && <p role="status">Loading saved schedules…</p>}
+          {account?.admin && data?.request_checks && (
+            <p className="muted">
+              Last completed Lidarr request check <When value={data.request_checks.finished_at} />. Time between the
+              last two successful checks {Math.floor(data.request_checks.gap_seconds / 60)}m{' '}
+              {data.request_checks.gap_seconds % 60}s.
+            </p>
+          )}
           <div className="startup-settings">
             <h3>Startup tasks</h3>
             <label>

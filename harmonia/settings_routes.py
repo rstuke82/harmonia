@@ -39,6 +39,28 @@ class FactoryResetRequest(BaseModel):
     confirmation: str
 
 
+def recent_request_checks():
+    """Admin-only timing summary from the latest two successful server checks."""
+    from .accounts import actor, root_repository
+
+    if not (actor() or {}).get("admin"):
+        return None
+    with root_repository().connect() as db:
+        rows = db.execute(
+            "SELECT started_at,finished_at FROM jobs WHERE action='request_status' "
+            "AND status='completed' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 2"
+        ).fetchall()
+    if len(rows) != 2 or not rows[0][0]:
+        return None
+    from datetime import datetime
+
+    try:
+        gap = datetime.fromisoformat(rows[0][0]) - datetime.fromisoformat(rows[1][1])
+    except (ValueError, TypeError):
+        return None
+    return {"finished_at": rows[0][1], "gap_seconds": max(0, round(gap.total_seconds()))}
+
+
 def register(app):
     from .api import job_store, _config
     from .process_lock import ProcessLock
@@ -51,6 +73,7 @@ def register(app):
         settings = store.repository.load("tasks")
         return {
             "tasks": tasks.rows(store, startup),
+            "request_checks": recent_request_checks(),
             "startup_views": startup.get("page_views", "outdated"),
             **settings.get("initialized", {"timezone": "UTC"}),
             "migration_notes": settings.get("sync_modes_v3", {}).get("notes", []),

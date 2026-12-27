@@ -63,6 +63,20 @@ class Beta3(MultiUser):
         )
         self.assertEqual(status, 404)
 
+    def test_admin_schedule_listing_excludes_inherited_and_unregistered(self):
+        with accounts.as_user(self.admin):
+            c = Config()
+            c.config["playlists"] = [
+                {"source": "spotify", "source_id": key} for key in ("one", "two")
+            ]
+            c.save()
+            for key in ("one", "removed"):
+                c.repository.put("playlist_schedules", "spotify:" + key, {"mode": "disabled"})
+        status, rows = self.call("/api/playlist-schedules", user=self.admin)
+        self.assertEqual(status, 200)
+        self.assertEqual([(r["key"], r["mode"]) for r in rows], [("spotify:one", "disabled")])
+        self.assertEqual(self.call("/api/playlist-schedules", user=self.b)[0], 403)
+
     def test_shared_listing_and_preview_permissions(self):
         scoped = patch("harmonia.shared_playlists.root_repository", return_value=self.repo)
         scoped.start()

@@ -41,6 +41,26 @@ class BackgroundCosts(unittest.TestCase):
             finished_at=datetime.fromtimestamp(time.time() - age, timezone.utc).isoformat(),
         )
 
+    def test_admin_poll_gap_measures_previous_finish_to_next_start(self):
+        from harmonia.settings_routes import recent_request_checks
+
+        with patch("harmonia.accounts.actor", return_value={"admin": False}):
+            self.assertIsNone(recent_request_checks())
+        with (
+            patch("harmonia.accounts.actor", return_value={"admin": True}),
+            patch("harmonia.accounts.root_repository", return_value=self.repo),
+        ):
+            self.assertIsNone(recent_request_checks())
+            for start, finish in [("10:00:00", "10:00:07"), ("10:15:07", "10:15:10")]:
+                job = self.store.enqueue("request_status", {})
+                self.store.update(
+                    job,
+                    status="completed",
+                    started_at="2026-12-27T" + start,
+                    finished_at="2026-12-27T" + finish,
+                )
+            self.assertEqual(recent_request_checks()["gap_seconds"], 900)
+
     def test_idle_history_uses_fifteen_minutes_not_thirty_seconds(self):
         self.completed_poll(40)
         self.assertFalse(lidarr_downloads.status_poll_due(self.repo, self.cfg))

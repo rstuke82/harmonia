@@ -153,15 +153,22 @@ def register(app):
     @app.get("/api/playlist-schedules")
     def listing():
         repo = job_store().repository
-        return [
-            {
-                "key": _playlist_key(p),
-                "name": p.get("plex_playlist_name"),
-                **read(repo, _playlist_key(p)),
-            }
-            for p in _config(read_only=True, namespaces=[]).config.get("playlists", [])
-            if read(repo, _playlist_key(p))["mode"] != "inherit"
-        ]
+        saved = repo.load("playlist_schedules")
+        timezone = zone(repo)
+        result = []
+        for playlist in _config(read_only=True, namespaces=[]).config.get("playlists", []):
+            key = _playlist_key(playlist)
+            value = saved.get(key)
+            if value and value.get("mode", "inherit") != "inherit":
+                result.append(
+                    {
+                        **value,
+                        "key": key,
+                        "name": playlist.get("plex_playlist_name"),
+                        "timezone": timezone,
+                    }
+                )
+        return result
 
     @app.get("/api/playlist-schedule/{key:path}")
     def get(key: str):
