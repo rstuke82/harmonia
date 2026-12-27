@@ -419,9 +419,15 @@ export function FilterChips({
 export const trackLink = (t: { title: string; artist: string; album?: string }) =>
   `#track/${encodeURIComponent(JSON.stringify({ title: t.title, artist: t.artist, album: t.album || '' }))}`;
 
-export function ActionMenu({ children }: { children: React.ReactNode }) {
+export function ActionMenu({
+  children,
+  label = 'More request actions',
+}: {
+  children: React.ReactNode;
+  label?: string;
+}) {
   return (
-    <Menu label="More request actions" icon="more" closeOnAction>
+    <Menu label={label} icon="more" closeOnAction>
       {children}
     </Menu>
   );

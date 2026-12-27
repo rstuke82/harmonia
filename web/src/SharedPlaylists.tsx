@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { request } from './api';
 import { useAccount } from './Auth';
 import Modal from './Modal';
+import { ActionMenu } from './Controls';
 export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' | 'sources' }) {
   const user = useAccount(),
     [rows, setRows] = useState<any[]>([]),
@@ -10,6 +11,8 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
     [message, setMessage] = useState(''),
     [loading, setLoading] = useState(false),
     [preview, setPreview] = useState<any>(null),
+    [editing, setEditing] = useState<{ id: string; name: string } | null>(null),
+    [renameError, setRenameError] = useState(''),
     [busy, setBusy] = useState(false);
   const generation = useRef(0),
     edited = useRef(false);
@@ -51,6 +54,25 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
       setBusy(false);
     }
   }
+  async function rename(id: string, name: string | null) {
+    setBusy(true);
+    setRenameError('');
+    setMessage('');
+    try {
+      const result = await request<any>(`/api/shared-playlists/${encodeURIComponent(id)}/name`, {
+        method: 'PUT',
+        body: JSON.stringify({ name }),
+      });
+      setRows((list) => list.map((row) => (row.id === id ? { ...row, ...result } : row)));
+      setEditing(null);
+      setMessage(`Shared playlist updated to “${result.name}”. Existing Plex copies are unchanged.`);
+    } catch (e: any) {
+      if (editing) setRenameError(e.message);
+      else setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const visible = rows.filter((r) => !r.subscribed);
   return (
     <>
@@ -87,18 +109,36 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
           {rows.map((r) => (
             <div className="shared-source-row" key={r.id}>
               <span>{r.name}</span>
-              <button
-                onClick={async () => {
-                  try {
-                    await request('/api/shared-playlists/' + r.id, { method: 'DELETE' });
-                    await load();
-                  } catch (e: any) {
-                    setMessage(e.message);
-                  }
-                }}
-              >
-                Unpublish
-              </button>
+              <ActionMenu label={`Actions for ${r.name}`}>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setRenameError('');
+                    setEditing({ id: r.id, name: r.name });
+                  }}
+                >
+                  Rename
+                </button>
+                {r.custom_name !== false && (
+                  <button disabled={busy} onClick={() => rename(r.id, null)}>
+                    Reset to original name
+                  </button>
+                )}
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    try {
+                      if (!window.confirm(`Unpublish “${r.name}”? Existing Plex copies will be kept.`)) return;
+                      await request('/api/shared-playlists/' + r.id, { method: 'DELETE' });
+                      await load();
+                    } catch (e: any) {
+                      setMessage(e.message);
+                    }
+                  }}
+                >
+                  Unpublish
+                </button>
+              </ActionMenu>
             </div>
           ))}
           <form
@@ -149,6 +189,48 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
             <button disabled={loading || !name.trim()}>Publish shared source</button>
           </form>
         </details>
+      )}
+      {mode === 'sources' && user?.admin && editing && (
+        <Modal busy={busy} onClose={() => setEditing(null)}>
+          <form
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Rename shared playlist"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void rename(editing.id, editing.name.trim());
+            }}
+          >
+            <div className="modal-header">
+              <h2>Rename shared playlist</h2>
+            </div>
+            <div className="modal-body">
+              <label>
+                Playlist name
+                <input
+                  autoFocus
+                  required
+                  maxLength={200}
+                  value={editing.name}
+                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                />
+              </label>
+              <p className="muted">
+                Members will see this name when browsing or adding a copy. Existing Plex copies keep their names.
+              </p>
+              {renameError && <p role="alert">{renameError}</p>}
+            </div>
+            <div className="modal-footer">
+              <button type="button" disabled={busy} onClick={() => setEditing(null)}>
+                Cancel
+              </button>
+              <button className="primary" disabled={busy || !editing.name.trim()}>
+                Save name
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
       {message && <p role="status">{message}</p>}
       {mode === 'browse' && preview && (

@@ -88,6 +88,53 @@ class Beta3(MultiUser):
         status, _ = self.call("/api/shared-playlists", "POST", body=source)
         self.assertEqual(status, 403)
 
+    def test_shared_rename_reset_and_future_subscriptions_only(self):
+        with patch("harmonia.shared_playlists.root_repository", return_value=self.repo):
+            source = {
+                "url": "https://music.apple.com/us/playlist/test/pl.test",
+                "name": "Original on Apple Music",
+                "custom_name": False,
+            }
+            state_put(self.repo, "shared_playlists", "example", source)
+            state_put(
+                self.repo,
+                "shared_preview",
+                "example",
+                {"name": "Old preview", "expires": 9999999999, "tracks": []},
+            )
+            with accounts.as_user(self.a):
+                c = Config()
+                c.config["playlists"] = [
+                    {
+                        "source": "applemusic",
+                        "source_id": "pl.test",
+                        "plex_playlist_name": "Keep mine",
+                    }
+                ]
+                c.save()
+            path = "/api/shared-playlists/example"
+            self.assertEqual(self.call(path + "/name", "PUT", self.b, {"name": "No"})[0], 403)
+            self.assertEqual(self.call(path + "/name", "PUT", self.admin, {"name": " "})[0], 422)
+            status, renamed = self.call(path + "/name", "PUT", self.admin, {"name": " New name "})
+            self.assertEqual(status, 200, renamed)
+            self.assertEqual(renamed["name"], "New name")
+            self.assertEqual(
+                self.call("/api/shared-playlists", user=self.b)[1][0]["name"], "New name"
+            )
+            with patch("harmonia.discover.availability", return_value=[]):
+                self.assertEqual(self.call(path + "/preview", user=self.b)[1]["name"], "New name")
+            with patch("harmonia.api.queue_job", return_value={"id": "q"}) as queue:
+                self.assertEqual(self.call(path + "/subscribe", "POST", self.b)[0], 202)
+                self.assertEqual(queue.call_args.args[0].payload["name"], "New name")
+            reset = self.call(path + "/name", "PUT", self.admin, {"name": None})[1]
+            self.assertEqual(reset["name"], "Original")
+            self.assertFalse(reset["custom_name"])
+            with accounts.as_user(self.a):
+                self.assertEqual(Config().config["playlists"][0]["plex_playlist_name"], "Keep mine")
+            self.assertEqual(
+                self.repo.load_one("shared_playlists", "example")["url"], source["url"]
+            )
+
     def test_names(self):
         from harmonia.source_names import clean
 

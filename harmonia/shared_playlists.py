@@ -1,6 +1,8 @@
 """Admin-curated sources that users can opt into as their own Plex copies."""
 
 import hashlib
+import json
+from .source_names import clean
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from .accounts import actor, root_repository
@@ -12,6 +14,9 @@ def register(app):
         url: str = Field(max_length=1000)
         name: str = Field(min_length=1, max_length=200)
         custom_name: bool = True
+
+    class Rename(BaseModel):
+        name: str | None = Field(max_length=200)
 
     class Lookup(BaseModel):
         url: str = Field(max_length=1000)
@@ -42,7 +47,6 @@ def register(app):
             name = tag.get("content", "").strip() if tag else ""
             if not name:
                 raise ValueError("No playlist name found")
-            from .source_names import clean
 
             name = clean(name)
             return {"name": name}
@@ -53,7 +57,6 @@ def register(app):
     def listing():
         from .api import _config, _source_for_url
         from .config import Config
-        from .source_names import clean
 
         config = _config(read_only=True, namespaces=[])
         registered = {(p["source"], p["source_id"]) for p in config.config.get("playlists", [])}
@@ -61,8 +64,9 @@ def register(app):
 
         pending = {
             j.get("payload", {}).get("url")
-            for j in job_store().list()
-            if j["action"] == "add" and j["status"] in ("queued", "running", "cancelling")
+            for j in job_store()._rows(
+                "SELECT payload FROM jobs WHERE action='add' AND status IN ('queued','running','cancelling')"
+            )
         }
         rows = []
         for key, value in root_repository().load("shared_playlists").items():
@@ -82,15 +86,14 @@ def register(app):
 
     @app.get("/api/shared-playlists/{key}/preview")
     def preview(key: str):
-        source = root_repository().load("shared_playlists").get(key)
+        source = root_repository().load_one("shared_playlists", key)
         if not source:
             raise HTTPException(404, "Shared source not found")
         from .api import _source_for_url
-        from .source_names import clean
         from .discover import availability
         import time
 
-        cached = root_repository().load("shared_preview").get(key, {})
+        cached = root_repository().load_one("shared_preview", key, {})
         if cached.get("expires", 0) < time.time():
             _, url, service = _source_for_url(source["url"])
             try:
@@ -112,7 +115,9 @@ def register(app):
         )
         index = {(a["artist"], a["album"]): a["availability"] for a in albums}
         return {
-            "name": cached["name"],
+            "name": source["name"]
+            if source.get("custom_name")
+            else clean(source["name"]) or cached["name"],
             "tracks": [
                 {
                     **t,
@@ -133,6 +138,44 @@ def register(app):
         state_put(root_repository(), "shared_playlists", key, body.model_dump())
         return {"id": key}
 
+    @app.put("/api/shared-playlists/{key}/name")
+    def rename(key: str, body: Rename):
+        if not actor() or not actor().get("admin"):
+            raise HTTPException(403, "Administrator access required.")
+        repo = root_repository()
+        source = repo.load_one("shared_playlists", key)
+        if not source:
+            raise HTTPException(404, "Shared source not found")
+        original = source.get("original_name")
+        if not original and source.get("custom_name") is False:
+            original = clean(source["name"])
+        if body.name is None:
+            # Legacy custom names have no stored provider title. Resolve outside the write lock.
+            name = original or metadata(Lookup(url=source["url"]))["name"]
+            original = name
+        else:
+            name = body.name.strip()
+        if not name or len(name) > 200:
+            raise HTTPException(422, "Enter a playlist name between 1 and 200 characters.")
+        updated = {
+            **source,
+            "name": name,
+            "custom_name": body.name is not None,
+            "original_name": original,
+        }
+        with repo.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute(
+                "SELECT value FROM state WHERE namespace='shared_playlists' AND key=?", (key,)
+            ).fetchone()
+            if not current or json.loads(current[0]) != source:
+                raise HTTPException(409, "Shared source changed. Reload and try again.")
+            db.execute(
+                "UPDATE state SET value=? WHERE namespace='shared_playlists' AND key=?",
+                (json.dumps(updated), key),
+            )
+        return {"id": key, "name": name, "custom_name": updated["custom_name"]}
+
     @app.delete("/api/shared-playlists/{key}")
     def remove(key: str):
         if not actor() or not actor().get("admin"):
@@ -143,7 +186,7 @@ def register(app):
 
     @app.post("/api/shared-playlists/{key}/subscribe", status_code=202)
     def subscribe(key: str):
-        source = root_repository().load("shared_playlists").get(key)
+        source = root_repository().load_one("shared_playlists", key)
         if not source:
             raise HTTPException(404, "Shared source not found")
         from .api import queue_job, JobRequest
