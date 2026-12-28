@@ -203,22 +203,109 @@ def scoped(fn):
     return run
 
 
-def duration_recording(source, candidates):
-    """Resolve distinct recordings only with a close, clearly separated duration."""
+def seconds(row):
     import math
 
-    def seconds(row):
-        value = row.get("duration")
-        if isinstance(value, bool):
-            return None
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            return None
-        if not math.isfinite(value) or value <= 0:
-            return None
-        return value / 1000 if value > 10000 else value
+    value = row.get("duration")
+    if isinstance(value, bool):
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return value / 1000 if value > 10000 else value
 
+
+def recording_indexes(tracks):
+    """Build once for this inventory, keeping recording and release groups separate."""
+    by_id = {}
+    by_recording = defaultdict(list)
+    by_identity = defaultdict(list)
+    for t in tracks:
+        by_id[str(t["id"])] = t
+        if t.get("recording_id"):
+            by_recording[str(t["recording_id"])].append(t)
+        by_identity[identity(t)].append(t)
+    return by_id, by_recording, by_identity
+
+
+def playable_groups(ctx, plex):
+    cached = ctx.get("_playable_groups")
+    if cached is None or cached[0] is not plex:
+        groups = defaultdict(dict)
+        for t in plex:
+            if t.get("plex_id"):
+                groups[identity(t)][str(t["plex_id"])] = t
+        cached = ctx["_playable_groups"] = (plex, groups)
+    return cached[1]
+
+
+def exact_playable(cls, source, plex, ctx):
+    """Only break a catalog tie with one exact, independently accepted Plex item."""
+    wanted = identity(source)
+    duration = seconds(source)
+    if not all(wanted) or duration is None:
+        return None
+    exact = playable_groups(ctx, plex).get(wanted, {})
+    if len(exact) != 1:
+        return None
+    target = next(iter(exact.values()))
+    length = seconds(target)
+    if length is None or abs(length - duration) > 1:
+        return None
+    if source.get("recording_id") and source["recording_id"] != target.get("recording_id"):
+        return None
+    if (
+        cls._recording_version_mismatch(source, target)
+        or cls._feature_identity_reason(source, target)
+        == "Guest credit omitted; album and duration agree"
+    ):
+        return None
+    if cls.score_candidate(source, target)["adjusted_score"] < 100:
+        return None
+    return cls._match_catalog_track(source, [target], {})
+
+
+def plex_lookup(ctx, plex):
+    cached = ctx.get("_plex_lookup")
+    if cached is None or cached[0] is not plex:
+        cached = ctx["_plex_lookup"] = (plex, {str(p["plex_id"]): p for p in plex})
+    return cached[1]
+
+
+def ambiguity_details(source, same, ctx, plex):
+    by_id = plex_lookup(ctx, plex)
+
+    def label(t):
+        length = seconds(t)
+        return f"{t.get('artist')} · {t.get('title')} · {t.get('album')} · " + (
+            f"{length:.1f}s" if length else "unknown duration"
+        )
+
+    lines = [
+        "Multiple Lidarr recordings match. Duration and playable Plex evidence could not resolve them.",
+        "Source · " + label(source),
+    ]
+    exact = playable_groups(ctx, plex).get(identity(source), {})
+    lines.append(
+        f"{len(exact)} Plex items with the same normalized title, artist and album. Automatic tie resolution requires one 100% match within one second and compatible credits."
+    )
+    for t in same[:6]:
+        pid = ctx["links"].get(str(t["id"]), {}).get("plex_id")
+        target = by_id.get(str(pid))
+        lines.append(
+            f"Lidarr #{t['id']} · recording {t.get('recording_id') or 'unknown'} · {label(t)} → "
+            + (f"Plex #{pid} · {label(target)}" if target else "No playable Plex link")
+        )
+    if len(same) > 6:
+        lines.append(f"{len(same) - 6} more catalog entries")
+    return "\n".join(lines)
+
+
+def duration_recording(source, candidates):
+    """Resolve distinct recordings only with a close, clearly separated duration."""
     duration = seconds(source)
     if duration is None:
         return None
@@ -312,15 +399,15 @@ def _match(cls, source, plex, mapping=None):
     # Harmonia-added tracks selected from the Lidarr inventory retain their
     # recording identity, so they do not need to be rediscovered by title.
     recording_id = str(source.get("recording_id") or "")
-    direct = [
-        t
-        for t in ctx["tracks"]
-        if recording_id and str(t.get("recording_id") or "") == recording_id
-    ]
+    indexes = ctx.get("_recording_indexes")
+    if indexes is None:
+        indexes = ctx["_recording_indexes"] = recording_indexes(ctx["tracks"])
+    by_id, by_recording, by_identity = indexes
+    direct = by_recording.get(recording_id, [])
     if len(direct) == 1:
         lid = str(direct[0]["id"])
         pid = ctx["links"].get(lid, {}).get("plex_id")
-        target = next((p for p in plex if str(p.get("plex_id")) == str(pid)), None)
+        target = plex_lookup(ctx, plex).get(str(pid))
         return (
             pid
             if target and not cls._recording_version_mismatch(source, target)
@@ -328,15 +415,9 @@ def _match(cls, source, plex, mapping=None):
         )
     source_key = hashlib.sha256(repr(identity(source)).encode()).hexdigest()
     cached = ctx.get("source_links", {}).get(source_key, {})
-    candidate = next(
-        (
-            t
-            for t in ctx["tracks"]
-            if str(t["id"]) == cached.get("lidarr_id")
-            and list(identity(t)) == cached.get("identity")
-        ),
-        None,
-    )
+    candidate = by_id.get(cached.get("lidarr_id"))
+    if candidate and list(identity(candidate)) != cached.get("identity"):
+        candidate = None
     if (
         candidate
         and cls._feature_identity_reason(source, candidate)
@@ -348,7 +429,7 @@ def _match(cls, source, plex, mapping=None):
         if candidate
         else cls._match_catalog_track(source, ctx["tracks"], {})
     )
-    chosen = next((t for t in ctx["tracks"] if str(t["id"]) == str(lid)), None)
+    chosen = by_id.get(str(lid))
     # A source can already be present in Plex before Lidarr's catalog naming
     # agrees (soundtracks and deluxe labels are common). Keep the normal
     # high-confidence matcher available instead of reporting no automatic
@@ -356,11 +437,17 @@ def _match(cls, source, plex, mapping=None):
     if not chosen:
         return cls._match_catalog_track(source, plex, {})
     if chosen:
-        same = [t for t in ctx["tracks"] if identity(t) == identity(chosen)]
+        same = by_identity[identity(chosen)]
         if len({t.get("recording_id") or t["id"] for t in same}) > 1:
             chosen = duration_recording(source, same)
             if chosen is None:
-                return cls.reject("Multiple recordings match and duration cannot distinguish them.")
+                # Do not claim a Lidarr recording ID on Plex evidence alone.
+                pid = exact_playable(cls, source, plex, ctx)
+                if pid:
+                    return pid
+                if cls.rejection_trace.get() is not None:
+                    return cls.reject(ambiguity_details(source, same, ctx, plex))
+                return None
             # Duration only resolves identity ambiguity; normal acceptance
             # and recording/version protections must still pass.
             lid = cls._match_catalog_track(source, [chosen], {})
@@ -371,7 +458,7 @@ def _match(cls, source, plex, mapping=None):
             "identity": list(identity(chosen)),
         }
     pid = ctx["links"].get(str(lid), {}).get("plex_id")
-    target = next((p for p in plex if str(p.get("plex_id")) == str(pid)), None)
+    target = plex_lookup(ctx, plex).get(str(pid))
     return (
         pid
         if target and not cls._recording_version_mismatch(source, target)

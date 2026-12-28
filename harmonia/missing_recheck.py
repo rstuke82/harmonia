@@ -128,6 +128,7 @@ def apply(config, payload, decisions, lookup):
     now = datetime.now(timezone.utc).isoformat()
     affected = set()
     resolved = checked = 0
+    matched_keys = {}
     for playlist, key, search, tracks, reason in groups(config, payload):
         results = [decisions.get(signature(t)) for t in tracks]
         if not reason and not all(results):
@@ -151,8 +152,10 @@ def apply(config, payload, decisions, lookup):
         playlist["ready_to_sync"] = True
         affected.add(key)
         resolved += len(tracks)
+        matched_keys.setdefault(key, set()).add(search)
+    for key, keys in matched_keys.items():
         config.missing[key] = [
-            t for t in config.missing[key] if f"{t['title']}|{t['artist']}" != search
+            t for t in config.missing[key] if f"{t['title']}|{t['artist']}" not in keys
         ]
         if not config.missing[key]:
             config.missing.pop(key)

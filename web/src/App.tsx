@@ -973,7 +973,16 @@ function Missing({
             {t.memberships.map((m) => (
               <p key={m.key}>
                 <strong>{m.name}</strong> ·{' '}
-                {m.recheck_reasons?.join(' ') || 'Run Recheck Match to see why this track is unresolved.'}
+                {m.recheck_reasons?.length
+                  ? m.recheck_reasons
+                      .flatMap((r) => r.split('\n'))
+                      .map((line, i) => (
+                        <span key={i}>
+                          {i > 0 && <br />}
+                          {line}
+                        </span>
+                      ))
+                  : 'Run Recheck Match to see why this track is unresolved.'}
               </p>
             ))}
           </details>
@@ -1590,7 +1599,9 @@ function Logs() {
   }, [level, action, worker, query, range]);
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(load, 3000);
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 3000);
     return () => clearInterval(timer);
   }, [live, level, action, worker, query, range]);
   return (

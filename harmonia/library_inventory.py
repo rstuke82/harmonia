@@ -125,7 +125,7 @@ def indexed(config):
 
 def matching_context(config, plex):
     """Reuse mapped catalog links only for the identical saved account inventory."""
-    from .track_bridge import context
+    from .track_bridge import context, recording_indexes
     from .saved_views import revision
     import time
 
@@ -149,6 +149,7 @@ def matching_context(config, plex):
             base = {
                 key: value for key, value in base.items() if key not in ("resolved", "source_links")
             }
+            base["_recording_indexes"] = recording_indexes(base["tracks"])
             data["_matching_context"] = (stamp, base)
         else:
             base = cached[1]

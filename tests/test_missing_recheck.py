@@ -51,6 +51,56 @@ class RecheckTests(unittest.TestCase):
             write.assert_not_called()
             return result
 
+    def competing(self):
+        return dict(
+            pending=False,
+            tracks=[
+                dict(
+                    self.track,
+                    plex_id=str(i),
+                    id=str(i),
+                    recording_id="R" + str(i),
+                    duration=186000 + i * 100,
+                )
+                for i in [1, 2]
+            ],
+            links={"1": {"plex_id": "42"}, "2": {"plex_id": "43"}},
+        )
+
+    def test_one_exact_plex_track_resolves_catalog_tie(self):
+        self.plex[0].update(album="Short n’ Sweet", duration=186000)
+        self.plex.append(
+            dict(self.track, artist="Sabrina Carpenter feat. Dolly Parton", plex_id="43")
+        )
+        ctx = self.competing()
+        result = self.run_job(ctx=ctx)
+        self.assertEqual(result["matched"], 5)
+        self.assertEqual(self.cfg.mapping[self.key][self.search], "42")
+        self.assertFalse(ctx.get("resolved"))
+        self.assertFalse(self.cfg.missing)
+
+    def test_multiple_playable_items_remain_in_review(self):
+        self.plex.append(dict(self.track, plex_id="43"))
+        self.assertEqual(self.run_job(ctx=self.competing())["matched"], 0)
+        reason = self.cfg.missing[self.key][0]["recheck_reason"]
+        for label in ["Lidarr #1", "Lidarr #2", "Plex #42", "Plex #43", "186.0s", "Short n' Sweet"]:
+            self.assertIn(label, reason)
+
+    def test_no_exact_playable_fallback_for_variants(self):
+        for changed in [
+            dict(duration=None),
+            dict(duration=189),
+            dict(album="Greatest Hits"),
+            dict(title="Please Please Please (Live)"),
+            dict(artist="Sabrina Carpenter feat. Dolly Parton"),
+        ]:
+            with self.subTest(changed=changed):
+                self.plex = [dict(self.track, plex_id="42") | changed]
+                self.assertEqual(self.run_job(ctx=self.competing())["matched"], 0)
+                self.assertIn(
+                    "No playable Plex link", self.cfg.missing[self.key][0]["recheck_reason"]
+                )
+
     def test_single_across_five_playlists(self):
         other = dict(self.track, title="Unrelated song")
         self.cfg.missing[self.key].append(other)
