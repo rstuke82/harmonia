@@ -1,6 +1,11 @@
-# Audit status — build 1.0.0.115
+# Audit status — build 1.0.0.116
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 116
+
+- Scope recovery to the repository and Plex identity. Disable redirects on metadata checks and reject incomplete inventory reads or conflicting publications.
+- Require recording and duration evidence. Stop on ambiguity, protected choices or merging distinct IDs. Preserve the ordered recovery snapshot until verification or successful restoration.
 
 ## Build 115
 

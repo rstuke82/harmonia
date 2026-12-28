@@ -145,6 +145,8 @@ On **Missing tracks**, use **Recheck Match** for one song across its playlists o
 
 When Lidarr lists multiple recordings that duration cannot separate, Harmonia can use a single playable Plex entry with the same normalized title, artist and album. It must score 100%, agree within one second and pass recording and guest-credit checks. Unresolved ties show up to six competing catalog entries with durations and visible Plex links in Match diagnostics.
 
+During sync, Harmonia checks new playlist entries against Plex in batches. If an ID disappears after an album replacement, Harmonia checks the live library and looks for a unique recording within five seconds of the reference duration. Manual and legacy choices require review. A failed write gets at most one verification retry before rollback. Jobs shows the affected tracks and replacement IDs. If rollback fails, the saved playlist snapshot remains available for the next sync.
+
 Plex scans skip previously checked, unchanged inventories. Use Recheck Match to retry a previous decision after a matcher update. Successful matches leave the missing list and mark playlists ready to sync. Only a sync updates Plex playlists. Reviewed choices, ignored tracks and protected lost matches remain in place.
 
 Saved inventory keeps normal browsing from requiring a full live scan. After adding or changing music, check the inventory timestamp and refresh the relevant service scan in Settings → Jobs & Cache if needed.

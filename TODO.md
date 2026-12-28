@@ -1,5 +1,7 @@
 # To do
 
+- [ ] **Build 116 deployment checks.** Retry the three affected playlists together after the album change. Confirm replacement IDs and playback order in Plex.
+
 - [ ] **Build 112 deployment checks.** Compare schedule loading and Library response times with and without background jobs. Check the observed Lidarr interval in Jobs & Cache after two successful checks. Verify shared names in the member preview.
 - [ ] **Build 113 deployment checks.** Recheck Kid Favorites, inspect missing tracks and verify an inherited name changes on the same Plex playlist ID while a personal name stays intact.
 - [x] **Build 115 Jobs and Performance.** Expose queue times, runtimes and background workload. Reduce repeated matching and hidden-tab polling.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.116 · Beta — 2026-12-27
+
+- Check Plex additions before writing and recover obsolete automatic matches after album replacements. Reuse verified replacements across playlists in the same account and sync batch.
+- Identify omitted tracks in Jobs, preserve protected choices and verify the ordered result before accepting a repair.
+
 ## 1.0.0.115 · Beta — 2026-12-27
 
 - Resolve otherwise ambiguous Lidarr recordings with a unique exact playable Plex match. Show competing catalog entries and Plex links when a recheck remains ambiguous.
