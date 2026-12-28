@@ -425,7 +425,7 @@ def startup_pages(repo, mode="outdated"):
     ]
     names.append("requests" if user.get("admin") or not user else "personal requests")
     if user.get("admin") or user.get("can_library_issues", False):
-        names.append("library issues v112")
+        names.append("library issues v114")
     for name in names:
         reader = _readers.get(name)
         if not reader:

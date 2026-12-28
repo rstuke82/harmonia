@@ -36,9 +36,14 @@ export function issueCategory(issue: string) {
   )
     return 'Duplicates';
   if (
-    ['Link needs review', 'Plex-only / unlinked', 'Lidarr naming mismatch', 'Album identity needs review'].includes(
-      issue,
-    )
+    [
+      'Broken track association',
+      'Broken album association',
+      'Link needs review',
+      'Plex-only / unlinked',
+      'Lidarr naming mismatch',
+      'Album identity needs review',
+    ].includes(issue)
   )
     return 'Library links';
   if (['Missing imported file', 'Unmanaged file', 'Unmapped path'].includes(issue)) return 'Files and paths';
@@ -210,6 +215,17 @@ export default function LibraryIssues() {
           </button>
         </div>
       </header>
+      {data?.diagnostics && (
+        <LibraryDiagnostics
+          info={data.diagnostics}
+          lidarr={user?.lidarr_enabled !== false}
+          admin={admin}
+          select={(kind) => {
+            clearFilters();
+            if (kind) setType(kind);
+          }}
+        />
+      )}
       <section className="panel issues-scan">
         <div>
           <strong>Latest file scan</strong>
@@ -409,5 +425,67 @@ export default function LibraryIssues() {
         </section>
       )}
     </div>
+  );
+}
+
+function LibraryDiagnostics({
+  info,
+  admin,
+  lidarr,
+  select,
+}: {
+  info: any;
+  admin: boolean;
+  lidarr: boolean;
+  select: (kind: string) => void;
+}) {
+  function freshness(at: number) {
+    if (!at) return 'No completed scan';
+    return (
+      new Date(at * 1000).toLocaleString() +
+      (Date.now() - at * 1000 > 86400000 ? ' · Stale (over 24 hours)' : ' · Current')
+    );
+  }
+  return (
+    <section className="panel" aria-label="Library diagnostics">
+      <div className="panel-head">
+        <h2>Library diagnostics</h2>
+        {admin && <a href="#settings/tasks">Run scans in Jobs &amp; Cache →</a>}
+      </div>
+      <div className="form-grid">
+        <div>
+          <strong>Plex · {info.plex_tracks.toLocaleString()} tracks</strong>
+          <p>{freshness(info.plex_checked_at)}</p>
+        </div>
+        {lidarr && (
+          <div>
+            <strong>Lidarr · {info.lidarr_tracks.toLocaleString()} tracks</strong>
+            <p>{freshness(info.lidarr_checked_at)}</p>
+          </div>
+        )}
+      </div>
+      {lidarr &&
+        (info.pending ||
+        !info.plex_checked_at ||
+        Date.now() - info.plex_checked_at * 1000 > 86400000 ||
+        Date.now() - info.lidarr_checked_at * 1000 > 86400000 ? (
+          <p className="library-notice">Refresh both inventories before reviewing associations.</p>
+        ) : (
+          <p>
+            {info.linked} of {info.imported} imported tracks linked to Plex ·{' '}
+            {Object.entries(info.links)
+              .map(([method, count]) => method + ' ' + count)
+              .join(' · ') || 'No links'}
+          </p>
+        ))}
+      <div className="actions">
+        <button onClick={() => select('')}>All open findings</button>
+        {Object.entries(info.findings).map(([kind, count]) => (
+          <button key={kind} onClick={() => select(kind)}>
+            {kind} · {String(count)}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

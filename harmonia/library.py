@@ -171,6 +171,41 @@ def issues(ctx, plex, identities=None):
             }
         )
 
+    if (
+        identities
+        and ctx.get("scope")
+        and plex.get("checked_at")
+        and time.time() - plex["checked_at"] < 86400
+        and not ctx.get("pending")
+    ):
+        from .accounts import root_repository
+
+        repo = root_repository()
+        saved = repo.load_one("track_links", ctx["scope"], {})
+        catalog = {str(t["id"]): t for t in ctx["tracks"]}
+        for lid, link in saved.items():
+            current = ctx["links"].get(lid, {})
+            if current.get("method") != "manual" or str(current.get("plex_id")) != str(
+                link.get("plex_id")
+            ):
+                add(
+                    "Broken track association",
+                    catalog.get(lid, {"title": f"Lidarr track {lid}"}),
+                    "Saved track link no longer agrees with both inventories. Verify the recording and relink it.",
+                )
+        for gid, link in repo.load_one("plex_album_links", ctx["scope"], {}).items():
+            pid = str(link.get("plex_album_id") or "")
+            if gid not in identities.rows or pid not in identities.plex_rows:
+                album = identities.rows.get(gid, {})
+                add(
+                    "Broken album association",
+                    {
+                        "album_id": gid,
+                        "artist": album.get("artist", ""),
+                        "album": album.get("title") or gid,
+                    },
+                    "One side of this saved album link is absent. Check the scans before relinking.",
+                )
     for track in plex.get("rows", []):
         missing = [
             field
@@ -1029,6 +1064,31 @@ def playable_tracks():
     return list(data["playable_tracks"].values())
 
 
+def diagnostics(data):
+    from collections import Counter
+
+    plex = data.get("_plex", {})
+    lidarr = data.get("_lidarr", {})
+    ctx = data.get("_ctx", {})
+    links = ctx.get("links", {})
+    counts = Counter(
+        e["issue"]
+        for e in data.get("errors", [])
+        if not e.get("intentional") and e.get("issue") != "iTunes Match review"
+    )
+    return {
+        "plex_tracks": len(plex.get("rows", [])),
+        "plex_checked_at": data.get("plex_checked_at"),
+        "lidarr_checked_at": data.get("lidarr_checked_at"),
+        "lidarr_tracks": len(lidarr.get("tracks", [])),
+        "imported": sum(bool(t.get("file")) for t in lidarr.get("tracks", [])),
+        "links": dict(Counter(link.get("method") or "other" for link in links.values())),
+        "linked": len(links),
+        "pending": bool(ctx.get("pending")),
+        "findings": dict(counts.most_common()),
+    }
+
+
 def register(app):
     from .file_tools import register as register_tools
 
@@ -1121,12 +1181,14 @@ def register(app):
         return {"enabled": settings()["audit_enabled"]}
 
     @app.get("/api/library/issues")
-    @saved("library issues v112", LIBRARY)
+    @saved("library issues v114", LIBRARY)
     def issue_view(refresh: bool = False):
         data = cached_library(refresh)
         if not can_issues():
             raise HTTPException(403, "Issues access is disabled for this account.")
         result = {
+            "diagnostics": diagnostics(data),
+            "tracks_scanned": data.get("tracks_scanned", False),
             "errors": [e for e in data["errors"] if e.get("issue") != "iTunes Match review"],
             "audit": data["audit"],
             "issue_count": sum(

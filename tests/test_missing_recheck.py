@@ -1,0 +1,153 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from fastapi import HTTPException
+
+from harmonia import api, missing_recheck as retry, library
+from harmonia.storage import Repository
+from harmonia.jobs import Store
+from harmonia.lidarr import state_put
+from harmonia.sync_engine import Syncer
+from harmonia.album_identity import Albums
+
+
+class RecheckTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Repository(Path(tmp.name))
+        self.track = dict(
+            title="Please Please Please",
+            artist="Sabrina Carpenter",
+            album="Short n' Sweet",
+            duration=186,
+        )
+        self.plex = [dict(self.track, plex_id="42")]
+        self.cfg = SimpleNamespace(
+            repository=self.repo,
+            config={"playlists": [dict(source="spotify", source_id=str(i)) for i in range(5)]},
+            missing={f"spotify:{i}": [self.track.copy()] for i in range(5)},
+            mapping={},
+            ignored_tracks={},
+            artist_aliases={},
+            match_metadata={},
+            save=Mock(),
+            read_only=True,
+        )
+        self.key = "spotify:0"
+        self.search = "Please Please Please|Sabrina Carpenter"
+
+    def run_job(self, payload=None, ctx=None):
+        with (
+            patch("harmonia.api._config", return_value=self.cfg),
+            patch("harmonia.library.playable_tracks", return_value=self.plex),
+            patch("harmonia.track_bridge.context", return_value=ctx),
+            patch("harmonia.plex_client.PlexAPI.replace_playlist_tracks") as write,
+        ):
+            result = api.execute_job("recheck_missing", payload or {})
+            write.assert_not_called()
+            return result
+
+    def test_single_across_five_playlists(self):
+        other = dict(self.track, title="Unrelated song")
+        self.cfg.missing[self.key].append(other)
+        result = self.run_job({"title": "please please please", "artist": "Sabrina Carpenter"})
+        self.assertEqual(result["matched"], 5)
+        self.assertEqual(self.cfg.missing, {self.key: [other]})
+        self.assertTrue(all(p.get("ready_to_sync") for p in self.cfg.config["playlists"]))
+        self.assertEqual(Syncer(self.cfg)._get_match_provenance(self.key, self.search), "automatic")
+        self.assertEqual(self.cfg.mapping[self.key][self.search], "42")
+
+    def test_protected(self):
+        self.cfg.mapping[self.key] = {self.search: "77"}
+        Syncer(self.cfg)._set_match_provenance(self.key, self.search, "manual")
+        self.cfg.missing["spotify:1"][0].update(status="lost", previous_provenance="legacy")
+        state_put(
+            self.repo, "match_drafts", "a", {"playlist_key": "spotify:2", "search_key": self.search}
+        )
+        self.cfg.ignored_tracks["spotify:3"] = {
+            Syncer._ignored_track_keys(self.track)[0]: self.track
+        }
+        self.assertEqual(self.run_job()["matched"], 1)
+        self.assertEqual(self.cfg.mapping[self.key][self.search], "77")
+        self.assertEqual(len(self.cfg.missing), 4)
+        self.assertIn("queued", self.cfg.missing["spotify:2"][0]["recheck_reason"])
+
+    def test_conflicting_versions(self):
+        other = dict(self.track, duration=300)
+        self.cfg.missing[self.key].append(other)
+        choices = {
+            retry.signature(self.track): ("42", ""),
+            retry.signature(other): (None, "missing"),
+        }
+        retry.apply(self.cfg, {}, choices, {"42": self.plex[0]})
+        self.assertEqual(len(self.cfg.missing[self.key]), 2)
+        self.assertNotIn(self.key, self.cfg.mapping)
+
+    def test_diagnostic(self):
+        self.plex = [dict(self.track, title="Entirely different", plex_id="43")]
+        self.assertEqual(self.run_job()["matched"], 0)
+        self.assertIn("confidence", self.cfg.missing[self.key][0]["recheck_reason"])
+        self.assertTrue(self.cfg.missing[self.key][0]["rechecked_at"])
+        self.run_job(ctx={"pending": True, "tracks": [], "links": {}})
+        self.assertIn("Lidarr", self.cfg.missing[self.key][0]["recheck_reason"])
+
+    def test_inventory_changed_mid_job(self):
+        with (
+            patch("harmonia.api._config", return_value=self.cfg),
+            patch("harmonia.library.playable_tracks", side_effect=[self.plex, []]),
+            patch("harmonia.track_bridge.context", return_value=None),
+        ):
+            with self.assertRaisesRegex(ValueError, "Inventory"):
+                retry.execute({})
+        self.cfg.save.assert_not_called()
+        self.assertFalse(self.cfg.mapping)
+
+    def test_same_title_wrong_artist(self):
+        self.plex[0]["artist"] = "Unrelated Performer"
+        self.assertEqual(self.run_job()["matched"], 0)
+        self.assertIn("artist score", self.cfg.missing[self.key][0]["recheck_reason"])
+
+    def test_scan_skip_and_dedup(self):
+        scan = {"identity": "one", "rows": self.plex}
+        retry.queue_scan(self.repo, scan)
+        state_put(self.repo, "missing", self.key, [self.track])
+        retry.queue_scan(self.repo, scan)
+        retry.queue_scan(self.repo, scan)
+        with self.repo.connect() as db:
+            rows = db.execute("SELECT id FROM jobs WHERE action='recheck_missing'").fetchall()
+            self.assertEqual(len(rows), 1)
+            db.execute("UPDATE jobs SET status='completed'")
+        payload = Store(self.repo).get(rows[0][0])["payload"]
+        self.run_job(payload)
+        retry.queue_scan(self.repo, scan)
+        with self.repo.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM jobs").fetchone()[0], 1)
+        scan["rows"].append(dict(self.track, plex_id="99"))
+        retry.queue_scan(self.repo, scan)
+        with self.repo.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM jobs").fetchone()[0], 2)
+
+    def test_request_requires_explicit_scope(self):
+        with patch("harmonia.api.job_store", return_value=Store(self.repo)):
+            with self.assertRaises(HTTPException):
+                api.enqueue_recheck(api.MissingRecheck())
+            self.assertTrue(api.enqueue_recheck(api.MissingRecheck(all_missing=True))["id"])
+
+    def test_library_associations(self):
+        ctx = {"scope": "s", "tracks": [], "links": {}}
+        state_put(self.repo, "track_links", "s", {"t": {"plex_id": "old"}})
+        state_put(self.repo, "plex_album_links", "s", {"a": {"plex_album_id": "old"}})
+        plex = {"checked_at": time.time(), "rows": []}
+        with (
+            patch("harmonia.accounts.root_repository", return_value=self.repo),
+            patch("harmonia.file_tools.settings", return_value={}),
+        ):
+            errors = library.issues(ctx, plex, Albums({}, plex))
+        diag = library.diagnostics({"_plex": plex, "_ctx": ctx, "errors": errors})
+        self.assertEqual(
+            diag["findings"], {"Broken track association": 1, "Broken album association": 1}
+        )

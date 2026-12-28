@@ -851,6 +851,9 @@ export default function Library({
             />
             <FilterMenu
               choices={[
+                'Incomplete Plex metadata',
+                'Broken track association',
+                'Broken album association',
                 'Upgrade candidate',
                 'iTunes Match review',
                 'Lidarr naming mismatch',
@@ -1149,6 +1152,11 @@ export default function Library({
               </p>
             </div>
             <div className="actions">
+              {canIssues && (
+                <a className="button-link" href="#issues">
+                  Library diagnostics
+                </a>
+              )}
               <button
                 className="icon-button"
                 disabled={refreshing || working}
@@ -1213,7 +1221,7 @@ export default function Library({
       {opening && <small role="status">Loading album…</small>}
       {lidarrEnabled && data && !data.tracks_scanned && (
         <p className="library-notice">
-          Run a Lidarr Library Scan in Settings → Tasks to populate track identities and links.
+          Run a Lidarr Library Scan in Settings → Jobs &amp; Cache to populate track identities and links.
         </p>
       )}
 
@@ -2085,7 +2093,7 @@ export function FileToolsSettings() {
           </label>
           <p>
             Save your mapped folders first. Run Scan Files from Issues, or schedule the standard audit in Settings →
-            Jobs. Duplicate verification is on demand. Artist enrichment follows Metadata Sources.
+            Jobs &amp; Cache. Duplicate verification is on demand. Artist enrichment follows Metadata Sources.
           </p>
           {data.mappings.map((m: any, i: number) => (
             <div className="form-grid" key={i}>
