@@ -93,12 +93,16 @@ class Beta3(MultiUser):
         self.assertFalse(rows[0]["subscribed"])
         with accounts.as_user(self.a):
             c = Config()
-            c.config["playlists"] = [{"source": "applemusic", "source_id": "pl.test"}]
+            c.config["playlists"] = [
+                {"source": "applemusic", "source_id": "pl.test", "custom_name": "Personal copy"}
+            ]
             c.save()
         _, rows = self.call("/api/shared-playlists")
         self.assertTrue(rows[0]["subscribed"])
+        self.assertEqual(rows[0]["personal_name"], "Personal copy")
         _, rows = self.call("/api/shared-playlists", user=self.b)
         self.assertFalse(rows[0]["subscribed"])
+        self.assertIsNone(rows[0]["personal_name"])
         status, _ = self.call("/api/shared-playlists", "POST", body=source)
         self.assertEqual(status, 403)
 

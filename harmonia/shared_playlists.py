@@ -130,11 +130,13 @@ def register(app):
         }
         rows = []
         sources = root_repository().load("shared_playlists")
-        linked = {
-            s["shared_id"]
-            for p in config.config.get("playlists", [])
-            if (s := shared_source(p, sources))
-        }
+        linked = {}
+        for playlist in config.config.get("playlists", []):
+            shared = shared_source(playlist, sources)
+            if shared:
+                copy = dict(playlist)
+                apply_shared(copy, shared, shared["url"])
+                linked[shared["shared_id"]] = copy.get("custom_name", "")
         for key, value in sources.items():
             value = dict(value)
             # Older entries lack provenance: clean display only; leave stored custom text intact.
@@ -156,6 +158,7 @@ def register(app):
                     "name": value["name"],
                     "custom_name": value.get("custom_name"),
                     "subscribed": subscribed,
+                    "personal_name": linked.get(key),
                 }
             )
         return rows

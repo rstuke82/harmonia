@@ -14,6 +14,32 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
     [editing, setEditing] = useState<{ id: string; name: string; url: string } | null>(null),
     [renameError, setRenameError] = useState(''),
     [busy, setBusy] = useState(false);
+  const [query, search] = useState(''),
+    [provider, filter] = useState('All providers'),
+    [order, sort] = useState('az'),
+    [sharing, setSharing] = useState('All sources');
+  const service = (r: any) =>
+    r.url?.includes('spotify.com') || r.url?.startsWith('spotify:')
+      ? 'Spotify'
+      : r.url?.includes('apple.com')
+        ? 'Apple Music'
+        : 'Other';
+  const shown = rows
+    .filter(
+      (r) =>
+        (provider === 'All providers' || provider === service(r)) &&
+        (sharing === 'All sources' ||
+          (sharing === 'Added to my playlists'
+            ? r.subscribed
+            : sharing === 'Custom name'
+              ? r.custom_name
+              : !r.custom_name)) &&
+        [r.name, r.url].join(' ').toLowerCase().includes(query.toLowerCase().trim()),
+    )
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) * (order === 'az' ? 1 : -1),
+    );
   const generation = useRef(0),
     edited = useRef(false);
   const load = () =>
@@ -106,11 +132,69 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
         </details>
       )}
       {mode === 'sources' && user?.admin && (
-        <details className="panel">
-          <summary>Manage shared sources</summary>
-          {rows.map((r) => (
+        <section className="panel source-directory">
+          <div className="panel-head">
+            <h2>Shared playlists</h2>
+            <span className="muted">
+              {shown.length} of {rows.length} published
+            </span>
+          </div>
+          <p className="muted">
+            Everyone can browse these sources in Playlists. Each listener chooses which ones to add to Plex and can keep
+            a personal name.
+          </p>
+          <div className="source-toolbar">
+            <label>
+              Search
+              <input
+                type="search"
+                placeholder="Playlist name or URL"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+            <label>
+              Provider
+              <select value={provider} onChange={(e) => filter(e.target.value)}>
+                {['All providers', ...Array.from(new Set(rows.map(service)))].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Filter
+              <select value={sharing} onChange={(e) => setSharing(e.target.value)}>
+                {['All sources', 'Added to my playlists', 'Custom name', 'Original name'].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Sort
+              <select value={order} onChange={(e) => sort(e.target.value)}>
+                <option value="az">Name A–Z</option>
+                <option value="za">Name Z–A</option>
+              </select>
+            </label>
+          </div>
+          {!shown.length && (
+            <p>{rows.length ? 'No sources match these filters.' : 'Publish your first shared playlist below.'}</p>
+          )}
+          {shown.map((r) => (
             <div className="shared-source-row" key={r.id}>
-              <span>{r.name}</span>
+              <div className="source-summary">
+                <strong>{r.name}</strong>
+                <small className="muted">
+                  {service(r)} · {r.custom_name ? 'Custom name' : 'Original name'}
+                  {r.subscribed ? ' · Added to my playlists' : ''}
+                </small>
+                {r.personal_name != null && (
+                  <small className="muted">
+                    {r.personal_name ? 'Your Plex name · ' + r.personal_name : 'Your Plex copy inherits this name'}
+                  </small>
+                )}
+                <small className="source-address">{r.url}</small>
+              </div>
               <ActionMenu label={`Actions for ${r.name}`}>
                 <button
                   disabled={busy}
@@ -120,6 +204,18 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
                   }}
                 >
                   Edit shared source
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(r.url);
+                      setMessage('Source URL copied.');
+                    } catch {
+                      setMessage('Copy the URL shown below the playlist name.');
+                    }
+                  }}
+                >
+                  Copy source URL
                 </button>
                 {r.custom_name !== false && (
                   <button disabled={busy} onClick={() => rename(r.id, null)}>
@@ -131,10 +227,13 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
                   onClick={async () => {
                     try {
                       if (!window.confirm(`Unpublish “${r.name}”? Existing Plex copies will be kept.`)) return;
+                      setBusy(true);
                       await request('/api/shared-playlists/' + r.id, { method: 'DELETE' });
                       await load();
                     } catch (e: any) {
                       setMessage(e.message);
+                    } finally {
+                      setBusy(false);
                     }
                   }}
                 >
@@ -143,54 +242,68 @@ export default function SharedPlaylists({ mode = 'browse' }: { mode?: 'browse' |
               </ActionMenu>
             </div>
           ))}
-          <form
-            className="shared-source-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await request('/api/shared-playlists', {
-                  method: 'POST',
-                  body: JSON.stringify({ url, name, custom_name: edited.current }),
-                });
-                setUrl('');
-                setName('');
-                edited.current = false;
-                await load();
-              } catch (e: any) {
-                setMessage(e.message);
-              }
-            }}
-          >
-            <label>
-              Playlist URL
-              <input
-                required
-                type="url"
-                value={url}
-                onBlur={lookup}
-                onChange={(e) => {
-                  generation.current++;
-                  setUrl(e.target.value);
-                  edited.current = false;
+          <details className="publish-source" open={!rows.length || undefined}>
+            <summary>Publish shared source</summary>
+            <form
+              className="shared-source-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (busy || loading) return;
+                setBusy(true);
+                try {
+                  await request('/api/shared-playlists', {
+                    method: 'POST',
+                    body: JSON.stringify({ url, name, custom_name: edited.current }),
+                  });
+                  setUrl('');
                   setName('');
-                }}
-              />
-            </label>
-            <label>
-              Name
-              <input
-                required
-                value={name}
-                placeholder="Source playlist name"
-                onChange={(e) => {
-                  edited.current = true;
-                  setName(e.target.value);
-                }}
-              />
-            </label>
-            <button disabled={loading || !name.trim()}>Publish shared source</button>
-          </form>
-        </details>
+                  edited.current = false;
+                  search('');
+                  filter('All providers');
+                  setSharing('All sources');
+                  setMessage('Shared playlist published.');
+                  await load();
+                } catch (e: any) {
+                  setMessage(e.message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <label>
+                Playlist URL
+                <input
+                  required
+                  type="url"
+                  value={url}
+                  onBlur={lookup}
+                  onChange={(e) => {
+                    generation.current++;
+                    setLoading(false);
+                    setUrl(e.target.value);
+                    edited.current = false;
+                    setName('');
+                  }}
+                />
+              </label>
+              <label>
+                Name
+                <input
+                  required
+                  value={name}
+                  placeholder="Source playlist name"
+                  onChange={(e) => {
+                    edited.current = true;
+                    setName(e.target.value);
+                  }}
+                />
+              </label>
+              <button className="primary" disabled={busy || loading || !name.trim()}>
+                {loading ? 'Reading playlist…' : 'Publish shared source'}
+              </button>
+            </form>
+          </details>
+        </section>
       )}
       {mode === 'sources' && user?.admin && editing && (
         <Modal busy={busy} onClose={() => setEditing(null)}>
