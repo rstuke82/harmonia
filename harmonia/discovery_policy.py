@@ -1,6 +1,7 @@
 """Listener exclusions and release evidence for Discover only."""
 
 import re
+from datetime import date
 from collections import defaultdict, deque
 from . import accounts
 from .album_catalog import secondary_types
@@ -116,11 +117,18 @@ def arrange(rows):
         else:
             other.append(row)
     mixed = []
-    while groups:
-        for key in list(groups):
-            mixed.append(groups[key].popleft())
-            if not groups[key]:
-                del groups[key]
+    day = date.today().toordinal()
+    for albums in groups.values():
+        if len(albums) > 2:
+            albums.rotate(-(day % len(albums)))
+    keys = list(groups)
+    if len(keys) > 6:
+        offset = day % len(keys)
+        keys = keys[offset:] + keys[:offset]
+    for _ in range(2):
+        for key in keys:
+            if groups[key]:
+                mixed.append(groups[key].popleft())
     return mixed + sorted(new, key=lambda r: r.get("released") or "", reverse=True) + other
 
 

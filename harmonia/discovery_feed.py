@@ -7,7 +7,7 @@ import time
 from uuid import UUID
 from . import accounts, discovery_sources as sources, inventory, jobs, musicbrainz_client
 from .config import Config
-from .listening_stats import summarize
+from .listening_stats import summarize, played_at
 from .discover import availability, history_present
 from .saved_views import DISCOVER, saved
 from .user_preferences import normalize, preferences
@@ -84,7 +84,20 @@ def rank(history, catalog, charts, cfg, mode, lookup, related, rules=None):
         for h in history
         if h[0] and rules.artist(h[0], known.get(normalize(h[0]), {}).get("mbid"))
     )
-    seeds = [names[k] for k, _ in counts.most_common(6)]
+    cutoff = time.time() - 7 * DAY
+    recent_counts = Counter(
+        normalize(h[0])
+        for h in history
+        if len(h) > 3 and (played_at(h[3]) or 0) >= cutoff and normalize(h[0]) in counts
+    )
+    pool = []
+    recent_keys = recent_counts.most_common(30)
+    # Interleave recent favorites with the full history. Keep the shared request budget.
+    for i, (key, _) in enumerate(counts.most_common(30)):
+        if i < len(recent_counts):
+            pool.append(recent_keys[i][0])
+        pool.append(key)
+    seeds = [names[k] for k in dict.fromkeys(pool)][:30]
     candidates = []
     recent = (date.today() - timedelta(days=180)).isoformat()
     today = date.today().isoformat()
@@ -109,7 +122,7 @@ def rank(history, catalog, charts, cfg, mode, lookup, related, rules=None):
                 )
             )
 
-    for artist in seeds:
+    for artist in seeds[:6]:
         recommend(artist, artist)
     if cfg["listenbrainz_token"]:
         for seed in seeds[:3]:
@@ -120,6 +133,8 @@ def rank(history, catalog, charts, cfg, mode, lookup, related, rules=None):
             )
             for name in list(possible)[:2]:
                 recommend(name, seed, True)
+    for artist in seeds[6:]:
+        recommend(artist, artist)
     local = defaultdict(list)
     verified = catalog.get("verified", {})
     for row in catalog.get("rows", []):
@@ -409,15 +424,16 @@ def suggestions():
             row["availability"] = "Not available"
         row["requestable"] = row["availability"].lower() == "not available"
         rows.append(row)
+    rows = arrange(rows)
     covers(rows, repo)
-    return {**feed, "rows": arrange(rows)}
+    return {**feed, "rows": rows}
 
 
 def register(app):
     sources.register(app)
 
     @saved(
-        "album suggestions v118",
+        "album suggestions v120",
         DISCOVER
         | {
             "local_artist_enrichment",

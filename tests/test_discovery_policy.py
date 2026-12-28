@@ -179,3 +179,29 @@ class PolicyTests(unittest.TestCase):
         feed.covers(rows, self.repo)
         self.assertEqual(len(rows[0]["covers"]), 3)
         self.assertIn(GROUP, rows[0]["covers"][-1])
+
+    def test_green_day_limit_and_daily_rotation(self):
+        rows = [dict(BASE, artist="Green Day", album=str(i)) for i in range(10)]
+        self.assertEqual(len(arrange(rows)), 2)
+        rows.extend(dict(BASE, artist=name) for name in "ABCDE")
+        with patch("harmonia.discovery_policy.date") as clock:
+            clock.today.return_value = date(2026, 12, 1)
+            first = arrange(rows)
+            clock.today.return_value = date(2026, 12, 2)
+            second = arrange(rows)
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(set(r["artist"] for r in first[:6])), 6)
+        self.assertEqual(len(first), 7)
+
+    def test_recent_and_frequent_pool(self):
+        import time
+
+        lookup = Mock(return_value=[])
+        history = (
+            [("Old favorite", "", "")] * 30
+            + [(str(i), "", "") for i in range(40)]
+            + [("Recent", "", "", time.time())]
+        )
+        feed.rank(history, {}, [], {"listenbrainz_token": ""}, "medium", lookup, Mock())
+        self.assertEqual(lookup.call_count, 30)
+        self.assertEqual([c.args[0] for c in lookup.call_args_list[:2]], ["Recent", "Old favorite"])

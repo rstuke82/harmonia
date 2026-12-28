@@ -1,3 +1,4 @@
+import RefreshRecommendations from './RefreshRecommendations';
 import ListeningStats from './ListeningStats';
 import { useState, useEffect } from 'react';
 import { request, savedPath } from './api';
@@ -76,6 +77,7 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                 new Date(data.updated_at * 1000).toLocaleString()
               : 'Recommendations will appear after Refresh Discover runs.'}
           </p>
+          {user?.admin && <RefreshRecommendations />}
           {user?.admin && <a href="#settings/tasks">Jobs &amp; Cache →</a>}
         </div>
       )}
