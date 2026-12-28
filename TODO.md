@@ -15,11 +15,16 @@
 - [x] Show which provider suggested each album and why it was recommended.
 - [x] Show release dates in New Releases and sort newest first.
 
-## Build 119 queue
+## Build 119 completed
 
-- [ ] Add a personal listening trends and statistics dashboard.
+- [x] Suppress duplicate findings for silence placeholders such as “[silence]”, “(Silence)” and “Silent Track”. Match the whole normalized track title, ignoring case, brackets and punctuation. Fall back to the filename without the track number or extension when the title is missing. Keep checking songs such as “The Sound of Silence” and preserve duplicate findings between non-placeholder files in mixed groups.
+- [x] Fix false “Possible alternate copies” findings when album and recording IDs group distinct recordings. Check version evidence in tags, album folders and filenames before grouping. Regression case: Taylor Swift’s “Bad Blood” on 1989 (2014) versus 1989 (Taylor’s Version) (2023). Clear stale findings on rescan. Preserve genuine same-recording candidates, hash verification and hard-link detection regardless of bitrate.
+- [x] In Issues → Quality, apply the upgrade threshold to every audio format. Flag only files with a known measured bitrate below 256 kbps. Skip unknown bitrates and files at 256 kbps or higher. Clear obsolete findings on rescan and test the threshold across formats. Keep the separate 24-bit FLAC finding independent.
+- [x] Add a personal listening trends and statistics dashboard.
 
 ## Deployment checks and other work
+
+- [ ] Verify Build 119 listening trends after Refresh Discover and review the 1989 editions, silence and quality findings after Scan Files.
 
 - [ ] Verify Build 118 Discover filters, mobile job spacing and 24-bit FLAC results after refreshing the deployed inventories.
 

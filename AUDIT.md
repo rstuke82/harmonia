@@ -1,6 +1,11 @@
-# Audit status — build 1.0.0.118
+# Audit status — build 1.0.0.119
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 119
+
+- Reuse mapped history for per-account summaries with the existing mapping revision check. No new provider requests or raw session storage.
+- Regression coverage includes account isolation, rolling period boundaries, mixed duplicate groups, filename fallback and bitrate thresholds. File checks remain read-only.
 
 ## Build 118
 

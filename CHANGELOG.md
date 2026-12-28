@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.119 · Beta — 2026-12-28
+
+- Add My listening trends to Discover with 7-, 30- and 90-day personal summaries from mapped Tracearr or Plex history.
+- Flag upgrade candidates only below 256 kbps across formats. Keep 24-bit FLAC findings separate.
+- Distinguish version labels when suggesting alternate copies and exclude silence placeholders from duplicate checks.
+
 ## 1.0.0.118 · Beta — 2026-12-28
 
 - Restrict recommendations to verified official albums, rotate artists and explain each suggestion. Exclude blocked items, Various Artists and known unofficial or interview releases across Discover.

@@ -170,6 +170,10 @@ Use the album menu to dismiss a recommendation or artist. Restore exclusions in 
 
 In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.
 
+Open **Discover → My listening trends** after **Refresh Discover**. Choose 7, 30 or 90 days for play totals, active days, daily plays and the top five artists, albums and tracks. Each day covers 24 hours counting back from the refresh. Totals include only dated plays in the retrieved sample (up to 2,500 sessions per service across accounts). Tracearr takes priority over Plex for each listener. Harmonia saves summaries with the listener’s feed and keeps individual play timestamps in memory only.
+
+Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 256 kbps for any audio format. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
+
 ### Album requests
 
 Configure Lidarr in Settings with its URL, API key, and request defaults. Test the connection and select the appropriate root folder and profiles.
