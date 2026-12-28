@@ -1,6 +1,12 @@
-# Audit status — build 1.0.0.114
+# Audit status — build 1.0.0.115
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 115
+
+The catalog tie fallback uses the account’s playable Plex inventory. It requires a unique exact identity with duration and recording safeguards and leaves ambiguous Lidarr IDs unresolved. Regression cases cover a solo recording alongside a duet, two playable copies, alternate releases, unknown durations, and five playlist occurrences. The admin-only job performance endpoint aggregates status and timing columns without returning payloads, results or account identities.
+
+A local synthetic comparison grouped 100 selected recordings among 28,266 catalog rows in 3.45 seconds with repeated identity comparisons and 0.034 seconds with a single index build and lookups. Both produced the same groups. This measures grouping alone and excludes matching scores, network, storage and live LXC contention.
 
 ## Build 114
 

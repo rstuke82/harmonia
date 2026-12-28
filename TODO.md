@@ -2,7 +2,8 @@
 
 - [ ] **Build 112 deployment checks.** Compare schedule loading and Library response times with and without background jobs. Check the observed Lidarr interval in Jobs & Cache after two successful checks. Verify shared names in the member preview.
 - [ ] **Build 113 deployment checks.** Recheck Kid Favorites, inspect missing tracks and verify an inherited name changes on the same Plex playlist ID while a personal name stays intact.
-- [ ] **Build 115 Jobs and Performance.** Review job timing and background workload.
+- [x] **Build 115 Jobs and Performance.** Expose queue times, runtimes and background workload. Reduce repeated matching and hidden-tab polling.
+- [ ] **Build 115 deployment checks.** Recheck Please Please Please before manual selection, confirm the Library shortcut and compare bulk job timings in Performance.
 - [x] **Build 114 Library diagnostics and missing track rechecks.** Include scan freshness, association findings, recheck controls and match explanations.
 - [ ] **Build 114 deployment checks.** Check Please Please Please across five playlists, measure bulk recheck duration, and confirm unchanged scans skip repeat matching.
 

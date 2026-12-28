@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.115 · Beta — 2026-12-27
+
+- Resolve otherwise ambiguous Lidarr recordings with a unique exact playable Plex match. Show competing catalog entries and Plex links when a recheck remains ambiguous.
+- Place the permission-aware diagnostics shortcut below the Music Library heading.
+- Add queue and runtime details, scheduled job durations and an on-demand 24-hour performance report for administrators.
+- Index recording groups and Plex IDs, remove resolved occurrences in one pass per playlist, and pause job and health polling in hidden tabs.
+
 ## 1.0.0.114 · Beta — 2026-12-27
 
 - Add Library diagnostics to Issues with scan freshness, link coverage, broken associations and selectable finding totals.
