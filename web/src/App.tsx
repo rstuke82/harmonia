@@ -9,6 +9,7 @@ import { RequestAlbumLabel, CanRequest, CanPlaylists } from './Auth';
 import { PendingRequests } from './Discover';
 import TextPlaylist from './TextPlaylist';
 import PlaylistEditor from './PlaylistEditor';
+import Tracearr from './Tracearr';
 import SharedPlaylists from './SharedPlaylists';
 import ManualMatches from './ManualMatches';
 import { useAccount, AccountButton, AccountSettings } from './Auth';
@@ -1484,6 +1485,7 @@ function Settings({
   };
   const groups: Record<string, string> = {
     lidarr: 'plex',
+    tracearr: 'plex',
     lastfm: 'plex',
     musicbrainz: 'metadata',
     fanart: 'metadata',
@@ -1510,7 +1512,7 @@ function Settings({
         <nav className="settings-subnavigation" aria-label="Settings category">
           {Object.entries(
             (groups[selected] || selected) === 'plex'
-              ? { plex: 'Plex', lidarr: 'Lidarr', lastfm: 'Last.fm' }
+              ? { plex: 'Plex', lidarr: 'Lidarr', tracearr: 'Tracearr', lastfm: 'Last.fm' }
               : (groups[selected] || selected) === 'metadata'
                 ? { metadata: 'Sources', musicbrainz: 'MusicBrainz', fanart: 'Fanart.tv' }
                 : (groups[selected] || selected) === 'file-tools'
@@ -1552,6 +1554,7 @@ function Settings({
         )}
         {selected === 'musicbrainz' && <MusicBrainzSettings />}
         {selected === 'fanart' && <FanartSettings />}
+        {selected === 'tracearr' && <Tracearr />}
         {selected === 'lastfm' && <LastfmSettings />}
         {selected === 'matching' && <Matching />}
         {selected === 'users' && <Users />}

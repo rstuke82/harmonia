@@ -85,6 +85,7 @@ MEMBER_ROUTES = {
     ("GET", "/api/shared-playlists/{key}/preview"),
     ("POST", "/api/shared-playlists/{key}/subscribe"),
     ("POST", "/api/playlists/{key:path}/recreate"),
+    ("GET", "/api/discover/suggestions"),
     ("GET", "/api/discover"),
     ("GET", "/api/discover/history-gaps"),
     ("POST", "/api/discover/history-gaps/candidates"),

@@ -77,6 +77,7 @@ def register(app):
     class Preferences(BaseModel):
         lastfm_username: str = Field(default="", max_length=100)
         hide_available: bool = False
+        discovery_mode: str = Field(default="medium", pattern="^(easy|medium|hard)$")
 
     @app.get("/api/discover/preferences")
     def read():

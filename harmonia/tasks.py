@@ -20,6 +20,7 @@ DEFINITIONS = [
     ("file_audit", "all", "Scan Local Files", 24, "03:00", "library"),
     ("plex_scan", "all", "Scan Plex Library", 1, "00:15", "library"),
     ("lidarr_scan", "all", "Scan Lidarr Library", 1, "00:00", "library"),
+    ("discovery_refresh", "all", "Refresh Discover", 12, "01:20", "metadata"),
     ("lastfm_refresh", "all", "Refresh Last.fm Discovery", 6, "00:45", "metadata"),
     ("library_metadata_all", "all", "Refresh Library Metadata", 168, "03:30", "metadata"),
     ("sync", "all", "Sync Playlists", 24, "02:00", "playlist"),

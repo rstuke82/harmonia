@@ -34,7 +34,7 @@ export function DiscoverPreferences() {
   }
   return (
     <section className="panel">
-      <h2>Last.fm</h2>
+      <h2>Discover preferences</h2>
       <p>
         Your linked username identifies saved listening history. New history can only be refreshed if Last.fm API access
         is enabled by an administrator.
@@ -44,6 +44,18 @@ export function DiscoverPreferences() {
       {value && (
         <form onSubmit={save}>
           <fieldset disabled={busy} className="editor-fields">
+            <label>
+              ListenBrainz discovery range
+              <select
+                value={value.discovery_mode || 'medium'}
+                onChange={(e) => setValue({ ...value, discovery_mode: e.target.value })}
+              >
+                <option value="easy">Familiar</option>
+                <option value="medium">Balanced</option>
+                <option value="hard">Adventurous</option>
+              </select>
+              <small>Applies on the next Discover refresh if ListenBrainz is configured.</small>
+            </label>
             <label>
               Last.fm username
               <input
@@ -59,7 +71,7 @@ export function DiscoverPreferences() {
               />
               <span>
                 <strong>Hide available albums in Discover</strong>
-                <small>Applies to recommendations and trending albums.</small>
+                <small>Applies to Last.fm. New Discover suggestions always exclude owned albums.</small>
               </span>
             </label>
             <button>{busy ? 'Saving…' : 'Save Changes'}</button>

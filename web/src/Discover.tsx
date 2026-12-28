@@ -1,6 +1,7 @@
 import ArtworkImage from './ArtworkImage';
 import AlbumCover, { CoverStatus } from './AlbumCover';
 import ActionFeedback, { recordAction } from './ActionFeedback';
+import Suggestions from './Suggestions';
 import DiscoverShelves from './DiscoverShelves';
 import ImportUsers from './ImportUsers';
 import { useEffect, useRef, useState } from 'react';
@@ -352,182 +353,195 @@ export default function Discover({
     } else setData(null);
   }
 
+  const home = !trending && !initialQuery && !view.artist;
   return (
     <>
-      {!trending && !initialQuery && !view.artist && <DiscoverShelves />}
-      {view.artist && <button onClick={back}>← Back to Discover</button>}
-      <section className="discover-heading">
-        <div className="panel-head">
-          <h2>{data?.heading || (trending ? 'Albums from trending artists' : 'Recommended for you')}</h2>
-        </div>
-        {data?.description && <p className="muted">{data.description}</p>}
-        {data?.updated_at && <p className="muted">Updated {new Date(data.updated_at * 1000).toLocaleString()}</p>}
-        {!data?.lastfm_disabled && !view.artist && !trending && (
-          <p>
-            <a href="#account">
-              {prefs?.lastfm_username
-                ? `Last.fm: ${prefs.lastfm_username} · Edit`
-                : 'Connect Last.fm for personalized recommendations'}
-            </a>
-          </p>
-        )}
-        {view.artist && (
-          <button
-            onClick={async () => {
-              try {
-                await request('/api/discover/blocked-artists', {
-                  method: 'POST',
-                  body: JSON.stringify({ name: view.artist }),
-                });
-                setSaved(null);
-                version.current++;
-                activeView.current = {};
-                setView({});
-                setData(null);
-              } catch (e: any) {
-                setError(e.message);
-              }
-            }}
-          >
-            Block Artist
-          </button>
-        )}
-        {data?.lastfm_disabled && <p className="muted">Last.fm API access is disabled. Showing saved data only.</p>}
-        {!data?.lastfm_disabled && data?.refresh_required && (
-          <p className="muted">
-            Saved Last.fm data is not available for this feed yet.{' '}
-            {user?.admin && <a href="#settings/tasks">Run Refresh Last.fm in Jobs &amp; Cache.</a>}
-          </p>
-        )}
-        {error && <ErrorNotice error={error} />}
-      </section>
-      {busy && <p role="status">Loading saved discovery data…</p>}
-      <div className="discover-grid">
-        {data?.rows.slice(0, view.artist || initialQuery ? data.rows.length : visibleCount).map((a: any) => (
-          <article className="panel album-card" key={`${a.artist}-${a.album}`}>
-            <AlbumCover src={a.artwork}>
-              <CoverStatus row={a} />
-            </AlbumCover>
-            <h3>
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  void open(a.artist, a.album);
-                }}
-              >
-                {a.album}
-              </a>
-            </h3>
-            {a.recommendation_reason && <small className="muted">{a.recommendation_reason}</small>}
-            <p>
-              <a
-                className="artist-link"
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  void open(a.artist);
-                }}
-              >
-                {a.artist}
-              </a>
-            </p>
-            <div className="actions">
-              {user?.admin && <button onClick={() => setLinking(a)}>Link to Library</button>}
-              <button
-                disabled={user?.lidarr_enabled === false || (!user?.can_request && !user?.admin)}
-                onClick={() => setSelected({ title: '', artist: a.artist, album: a.album })}
-              >
-                Request Album
-              </button>
+      {home && (
+        <>
+          <Suggestions onRequest={setSelected} onLink={setLinking} />
+          <DiscoverShelves />
+        </>
+      )}
+      {(!home || error || (data && (!data.lastfm_disabled || !!data.rows.length))) && (
+        <>
+          {view.artist && <button onClick={back}>← Back to Discover</button>}
+          <section className="discover-heading">
+            <div className="panel-head">
+              <h2>{data?.heading || (trending ? 'Albums from trending artists' : 'Recommended for you')}</h2>
             </div>
-            <ActionFeedback track={{ artist: a.artist, album: a.album }} />
-            {view.album && (
-              <div>
-                {user?.admin && (
-                  <AlbumLink artist={a.artist} album={a.album} sourceTracks={a.tracks || []} done={() => load()} />
-                )}
-                <p>{a.availability_detail}</p>
-                {a.plex_url && (
-                  <p>
-                    <a href={a.plex_url} target="_blank" rel="noreferrer">
-                      Open in Plex ↗
-                    </a>
-                  </p>
-                )}
-                {a.lidarr_url && (
-                  <p>
-                    <a href={a.lidarr_url} target="_blank" rel="noreferrer">
-                      Open in Lidarr ↗
-                    </a>
-                  </p>
-                )}
-                <p>Last checked: {a.checked_at ? new Date(a.checked_at * 1000).toLocaleString() : 'Not yet scanned'}</p>
-                {a.monitored != null && (
-                  <p>
-                    Lidarr: {a.monitored ? 'Monitored' : 'Not monitored'} · {a.statistics?.trackFileCount ?? '?'} files
-                  </p>
-                )}
-                {a.lidarr_album_id && (
-                  <a
-                    href={`https://musicbrainz.org/release-group/${a.lidarr_album_id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    MusicBrainz release group ↗
-                  </a>
-                )}
-                <h4>Lidarr release selection</h4>
-                {a.any_release_ok && <p>Automatic release selection enabled.</p>}
-                {(a.releases || [])
-                  .filter((r: any) => r.monitored)
-                  .map((r: any) => (
-                    <div key={r.foreignReleaseId || r.id}>
-                      <strong>{r.title}</strong>
-                      <p>
-                        {[r.releaseDate, r.country, r.format, r.label, r.catalogNumber]
-                          .filter(Boolean)
-                          .map(String)
-                          .join(' · ')}
-                      </p>
-                      <p>{r.trackCount ?? '?'} tracks</p>
-                      {r.foreignReleaseId && (
-                        <a
-                          href={`https://musicbrainz.org/release/${r.foreignReleaseId}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Review release ↗
-                        </a>
-                      )}
-                    </div>
-                  ))}
-                {!(a.releases || []).some((r: any) => r.monitored) && (
-                  <p>No selected-release details in the latest scan.</p>
-                )}
-              </div>
+            {data?.description && <p className="muted">{data.description}</p>}
+            {data?.updated_at && <p className="muted">Updated {new Date(data.updated_at * 1000).toLocaleString()}</p>}
+            {data && !data.lastfm_disabled && !view.artist && !trending && (
+              <p>
+                <a href="#account">
+                  {prefs?.lastfm_username
+                    ? `Last.fm: ${prefs.lastfm_username} · Edit`
+                    : 'Connect Last.fm for personalized recommendations'}
+                </a>
+              </p>
             )}
-          </article>
-        ))}
-      </div>
-      {data && !view.artist && !initialQuery && data.rows.length > visibleCount && (
-        <button onClick={() => setVisibleCount((n) => n + 8)}>Show more albums</button>
+            {view.artist && (
+              <button
+                onClick={async () => {
+                  try {
+                    await request('/api/discover/blocked-artists', {
+                      method: 'POST',
+                      body: JSON.stringify({ name: view.artist }),
+                    });
+                    setSaved(null);
+                    version.current++;
+                    activeView.current = {};
+                    setView({});
+                    setData(null);
+                  } catch (e: any) {
+                    setError(e.message);
+                  }
+                }}
+              >
+                Block Artist
+              </button>
+            )}
+            {data?.lastfm_disabled && <p className="muted">Last.fm API access is disabled. Showing saved data only.</p>}
+            {!data?.lastfm_disabled && data?.refresh_required && (
+              <p className="muted">
+                Saved Last.fm data is not available for this feed yet.{' '}
+                {user?.admin && <a href="#settings/tasks">Run Refresh Last.fm in Jobs &amp; Cache.</a>}
+              </p>
+            )}
+            {error && <ErrorNotice error={error} />}
+          </section>
+          {busy && <p role="status">Loading saved discovery data…</p>}
+          <div className="discover-grid">
+            {data?.rows.slice(0, view.artist || initialQuery ? data.rows.length : visibleCount).map((a: any) => (
+              <article className="panel album-card" key={`${a.artist}-${a.album}`}>
+                <AlbumCover src={a.artwork}>
+                  <CoverStatus row={a} />
+                </AlbumCover>
+                <h3>
+                  <a
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void open(a.artist, a.album);
+                    }}
+                  >
+                    {a.album}
+                  </a>
+                </h3>
+                {a.recommendation_reason && <small className="muted">{a.recommendation_reason}</small>}
+                <p>
+                  <a
+                    className="artist-link"
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void open(a.artist);
+                    }}
+                  >
+                    {a.artist}
+                  </a>
+                </p>
+                <div className="actions">
+                  {user?.admin && <button onClick={() => setLinking(a)}>Link to Library</button>}
+                  <button
+                    disabled={user?.lidarr_enabled === false || (!user?.can_request && !user?.admin)}
+                    onClick={() => setSelected({ title: '', artist: a.artist, album: a.album })}
+                  >
+                    Request Album
+                  </button>
+                </div>
+                <ActionFeedback track={{ artist: a.artist, album: a.album }} />
+                {view.album && (
+                  <div>
+                    {user?.admin && (
+                      <AlbumLink artist={a.artist} album={a.album} sourceTracks={a.tracks || []} done={() => load()} />
+                    )}
+                    <p>{a.availability_detail}</p>
+                    {a.plex_url && (
+                      <p>
+                        <a href={a.plex_url} target="_blank" rel="noreferrer">
+                          Open in Plex ↗
+                        </a>
+                      </p>
+                    )}
+                    {a.lidarr_url && (
+                      <p>
+                        <a href={a.lidarr_url} target="_blank" rel="noreferrer">
+                          Open in Lidarr ↗
+                        </a>
+                      </p>
+                    )}
+                    <p>
+                      Last checked: {a.checked_at ? new Date(a.checked_at * 1000).toLocaleString() : 'Not yet scanned'}
+                    </p>
+                    {a.monitored != null && (
+                      <p>
+                        Lidarr: {a.monitored ? 'Monitored' : 'Not monitored'} · {a.statistics?.trackFileCount ?? '?'}{' '}
+                        files
+                      </p>
+                    )}
+                    {a.lidarr_album_id && (
+                      <a
+                        href={`https://musicbrainz.org/release-group/${a.lidarr_album_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        MusicBrainz release group ↗
+                      </a>
+                    )}
+                    <h4>Lidarr release selection</h4>
+                    {a.any_release_ok && <p>Automatic release selection enabled.</p>}
+                    {(a.releases || [])
+                      .filter((r: any) => r.monitored)
+                      .map((r: any) => (
+                        <div key={r.foreignReleaseId || r.id}>
+                          <strong>{r.title}</strong>
+                          <p>
+                            {[r.releaseDate, r.country, r.format, r.label, r.catalogNumber]
+                              .filter(Boolean)
+                              .map(String)
+                              .join(' · ')}
+                          </p>
+                          <p>{r.trackCount ?? '?'} tracks</p>
+                          {r.foreignReleaseId && (
+                            <a
+                              href={`https://musicbrainz.org/release/${r.foreignReleaseId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Review release ↗
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    {!(a.releases || []).some((r: any) => r.monitored) && (
+                      <p>No selected-release details in the latest scan.</p>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+          {data && !view.artist && !initialQuery && data.rows.length > visibleCount && (
+            <button onClick={() => setVisibleCount((n) => n + 8)}>Show more albums</button>
+          )}
+          {data &&
+            !busy &&
+            !data.rows.length &&
+            !data.lastfm_disabled &&
+            !data.refresh_required &&
+            !data.connect_required && <p>No albums match your current preferences.</p>}
+          {data && (
+            <p>
+              <a href="https://www.last.fm" target="_blank" rel="noreferrer">
+                Powered by Last.fm
+              </a>{' '}
+              · This page uses the latest saved Last.fm refresh.
+            </p>
+          )}
+        </>
       )}
-      {data &&
-        !busy &&
-        !data.rows.length &&
-        !data.lastfm_disabled &&
-        !data.refresh_required &&
-        !data.connect_required && <p>No albums match your current preferences.</p>}
-      {data && (
-        <p>
-          <a href="https://www.last.fm" target="_blank" rel="noreferrer">
-            Powered by Last.fm
-          </a>{' '}
-          · This page uses the latest saved Last.fm refresh.
-        </p>
-      )}
-      {!trending && !initialQuery && !view.artist && <Discover key={String(prefs?.hide_available)} trending />}
+      {home && data && !data.lastfm_disabled && <Discover key={String(prefs?.hide_available)} trending />}
       {!trending && !initialQuery && !view.artist && prefs?.lastfm_username && (
         <HistoryGaps
           canRequest={user?.lidarr_enabled !== false && (!!user?.can_request || !!user?.admin)}

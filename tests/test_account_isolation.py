@@ -55,6 +55,24 @@ class MultiUser(unittest.TestCase):
         for u in (self.a, self.b, self.admin):
             accounts.put("accounts", u["id"], u)
 
+    def test_discovery_settings_admin_and_write_only_credentials(self):
+        path = "/api/settings/tracearr"
+        for method, suffix in (("GET", ""), ("PUT", ""), ("POST", "/test")):
+            status, _ = asyncio.run(self.http(path + suffix, method, user=self.a))
+            self.assertEqual(status, 403)
+        body = {
+            "url": "https://tracearr",
+            "enabled": True,
+            "api_key": "TRACE_SECRET",
+            "listenbrainz_token": "LISTEN_SECRET",
+        }
+        status, _ = asyncio.run(self.http(path, "PUT", user=self.admin, body=body))
+        self.assertEqual(status, 200)
+        status, data = asyncio.run(self.http(path, user=self.admin))
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"SECRET", data)
+        self.assertTrue(json.loads(data)["api_key_saved"])
+
     def test_personal_state_and_credentials_are_isolated(self):
         self.repo.save({"runtime": {"playlists": [{"source_id": "owner"}]}})
         with accounts.as_user(self.a):

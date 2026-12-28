@@ -20,6 +20,7 @@ ACTIONS = {
     "file_audit_duplicates",
     "library_metadata",
     "library_metadata_all",
+    "discovery_refresh",
     "lastfm_refresh",
     "artist_metadata",
     "local_scan",
@@ -70,6 +71,7 @@ WORKER_ACTIONS = {
     "metadata": {
         "library_metadata",
         "library_metadata_all",
+        "discovery_refresh",
         "lastfm_refresh",
         "artist_metadata",
         "local_catalog",
@@ -560,6 +562,7 @@ class Store:
             "availability",
             "plex_scan",
             "lidarr_scan",
+            "discovery_refresh",
             "lastfm_refresh",
             "library_metadata_all",
             "reconcile",

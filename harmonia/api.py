@@ -1586,6 +1586,7 @@ def startup_views_settings(request: StartupViewsRequest):
 
 class ScheduleRequest(BaseModel):
     action: Literal[
+        "discovery_refresh",
         "lastfm_refresh",
         "file_audit",
         "local_scan",
@@ -2119,6 +2120,10 @@ def execute_job(action, payload):
             if action == "library_metadata_all"
             else refresh_metadata(payload)
         )
+    if action == "discovery_refresh":
+        from .discovery_feed import refresh
+
+        return refresh()
     if action == "lastfm_refresh":
         from .discover import refresh_lastfm
 
@@ -2854,6 +2859,9 @@ def _register_routes():
     from .discover import register as register_discover
 
     register_discover(app)
+    from .discovery_feed import register as register_suggestions
+
+    register_suggestions(app)
 
     from .accounts import install as install_accounts
 
