@@ -1,5 +1,28 @@
 # To do
 
+## Build 118 completed
+
+- [x] Add a filterable 24-bit FLAC finding under Issues → Quality. Use the file's decoded stream metadata (bits_per_sample), independent of filenames and Lidarr labels. Refresh older cached scans missing bit depth. Group affected tracks by album, show file paths, and clear resolved findings after rescanning. Leave 16-bit and unknown-depth files unflagged. Report only, without changing files or triggering downloads.
+
+- [x] Keep New Releases and exclude Various Artists throughout Discover, including cached results and trending charts. Skip Various Artists when choosing artists for recommendations so it never appears in “Because you listen to…” explanations.
+- [x] Apply each listener’s Blocklist across Discover, including blocked artists and albums. Filter before limiting results so eligible albums fill the available slots. Test cached results and separate accounts.
+- [x] In Jobs & Cache, put runtime on a separate line in smaller, muted text below Last Completed. Check desktop and mobile spacing.
+- [x] Try alternative artwork providers before showing the music note placeholder.
+- [x] Exclude bootlegs, unofficial releases and interview albums from Discover by default.
+- [x] In Recommended for You, show only confirmed official albums. Exclude singles, EPs, session releases and compilations even when official. Skip releases with unknown status or type. Apply this to every provider and cached results before filling the section.
+- [x] Limit consecutive recommendations from the same artist to give other artists more visibility.
+- [x] Align titles, descriptions, Request Album buttons and three-dot menus across Discover cards.
+- [x] Show which provider suggested each album and why it was recommended.
+- [x] Show release dates in New Releases and sort newest first.
+
+## Build 119 queue
+
+- [ ] Add a personal listening trends and statistics dashboard.
+
+## Deployment checks and other work
+
+- [ ] Verify Build 118 Discover filters, mobile job spacing and 24-bit FLAC results after refreshing the deployed inventories.
+
 - [ ] **Build 117 deployment checks.** Test Tracearr with a local key and map listeners. Run Refresh Discover, compare at least two accounts, verify album exclusions and check the optional ListenBrainz token. Confirm personal names survive a shared source edit.
 
 - [ ] **Build 116 deployment checks.** Retry the three affected playlists together after the album change. Confirm replacement IDs and playback order in Plex.

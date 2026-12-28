@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.118 · Beta — 2026-12-28
+
+- Restrict recommendations to verified official albums, rotate artists and explain each suggestion. Exclude blocked items, Various Artists and known unofficial or interview releases across Discover.
+- Sort New Releases by date, try alternate artwork and align Discover card actions.
+- Report 24-bit FLAC files under Issues → Quality using stream metadata. Rescans clear resolved findings.
+- Display scheduled job runtime below the last completion link.
+
 ## 1.0.0.117 · Beta — 2026-12-28
 
 - Build personal album suggestions from mapped Tracearr sessions or Plex history. Add MusicBrainz albums, optional ListenBrainz Radio recommendations and regional Apple Music charts.

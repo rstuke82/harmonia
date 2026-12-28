@@ -162,6 +162,10 @@ Issues provides diagnostic findings for review. An association problem, partial 
 
 The worker reads up to 2,500 recent music sessions per service over 90 days. Tracearr plays must have ended and reached 30 seconds or the watched threshold. Mapped Tracearr plays take priority over Plex. The worker keeps raw sessions in memory, stores per-account recommendations and sends artist lookups to the configured MusicBrainz service and optionally ListenBrainz. It does not submit scrobbles. Charts are cached for 12 hours, artist albums for a day and related artists for a week. A refresh budgets 18 uncached album lookups across accounts. The local catalog supplies additional suggestions even without a ListenBrainz token.
 
+**Recommended for you** requires evidence of an official album. Singles, EPs, compilations, session releases and unverified suggestions are skipped. Discover excludes Various Artists and respects each listener’s Blocklist. With iTunes enrichment enabled, artwork lookups can send artist names to Apple. After updating, run **Scan Lidarr Library** for release dates and **Refresh Discover** in Jobs & Cache to rebuild suggestions.
+
+In **Issues**, run **Scan Files** and filter **Quality → 24-bit FLAC**. Harmonia reads stream bit depth even when filenames omit it. Older FLAC entries without bit depth are checked again. Unknown depths stay unflagged. The check leaves files and downloads alone. Rescan after replacing files to clear findings.
+
 Use the album menu to dismiss a recommendation or artist. Restore exclusions in **Blocklist**. Saved Last.fm settings, feeds and history remain available independently.
 
 In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.

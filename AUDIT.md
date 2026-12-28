@@ -1,6 +1,11 @@
-# Audit status — build 1.0.0.117
+# Audit status — build 1.0.0.118
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 118
+
+- Check per-account Discover exclusions and official release evidence on saved results. Optional Apple artwork enrichment uses bounded, cached artist lookups.
+- Read FLAC bit depth during local file scans. Findings are advisory and do not initiate file changes or requests.
 
 ## Build 117
 
