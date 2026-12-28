@@ -103,7 +103,13 @@ class LastfmDisabledTests(unittest.TestCase):
         self.assertGreater(row["hours"], 0)
 
     def test_saved_discovery_and_album_detail_remain_accessible_without_http(self):
-        row = {"artist": "Example", "album": "Saved album", "tracks": []}
+        row = {
+            "artist": "Example",
+            "album": "Saved album",
+            "tracks": [],
+            "official": True,
+            "primary_type": "Album",
+        }
         self.repo.put("lastfm_recommendations", "listener", {"rows": [row], "updated_at": 1})
         key = discover._lastfm_cache_key("album.search", {"album": "Saved", "limit": 30})
         self.repo.put(

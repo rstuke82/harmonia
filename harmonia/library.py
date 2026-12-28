@@ -1540,7 +1540,13 @@ def register(app):
                     "added_at": int(track["plex_album_added_at"]),
                 },
             )
-        rows = sorted(grouped.values(), key=lambda r: (-r["added_at"], r["album_id"]))[:40]
+        from .discovery_policy import Rules
+
+        rules = Rules()
+        rows = sorted(
+            (r for r in grouped.values() if rules.allows(r)),
+            key=lambda r: (-r["added_at"], r["album_id"]),
+        )[:40]
         return {
             "rows": rows,
             "checked_at": data["plex"].get("checked_at"),

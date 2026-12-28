@@ -92,15 +92,21 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                 </button>
               )}
             </div>
-            <div className="discover-grid">
+            <div className="discover-grid suggestion-grid">
               {rows.slice(0, limit).map((a: any) => (
                 <article className="panel album-card" key={a.history_key}>
-                  <AlbumCover src={a.artwork}>
+                  <AlbumCover src={a.artwork} alternatives={a.covers}>
                     <CoverStatus row={a} />
                   </AlbumCover>
                   <h3>{a.album}</h3>
                   <p>{a.artist}</p>
-                  <small className="muted">{a.recommendation_reason}</small>
+                  <div className="suggestion-info">
+                    {section === 'New releases' && a.released && <time dateTime={a.released}>{a.released}</time>}
+                    <small className="muted">{a.recommendation_reason}</small>
+                    <small className="suggestion-source">
+                      {[a.seed && data.source, a.provider].filter(Boolean).join(' · ')}
+                    </small>
+                  </div>
                   <div className="actions">
                     {a.requestable ? (
                       <button
@@ -118,7 +124,9 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                       {user?.admin && <button onClick={() => onLink(a)}>Already owned · Link to Library</button>}
                     </ActionMenu>
                   </div>
-                  <ActionFeedback track={{ artist: a.artist, album: a.album }} />
+                  <div className="suggestion-feedback">
+                    <ActionFeedback track={{ artist: a.artist, album: a.album }} />
+                  </div>
                 </article>
               ))}
             </div>

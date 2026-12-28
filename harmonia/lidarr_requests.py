@@ -381,7 +381,9 @@ def register(app):
                     save(repo, r["key"], error="", status="search_completed")
                     r.update(error="", status="search_completed")
 
-        return rows
+        from .discovery_policy import mark_requests
+
+        return mark_requests(rows) if compute_availability else rows
 
     @app.post("/api/lidarr/requests/repair")
     def repair_all():

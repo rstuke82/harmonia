@@ -141,6 +141,7 @@ def scan(service, force=False):
             row["secondary_types"] = secondary_types(original)
             row.update(
                 year=str(original.get("releaseDate", ""))[:4],
+                release_date=str(original.get("releaseDate") or "")[:10],
                 type=original.get("albumType", "Other"),
                 artist_mbid=artist_lookup.get(original.get("artistId"), {}).get(
                     "foreignArtistId", ""

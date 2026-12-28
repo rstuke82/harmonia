@@ -40,10 +40,23 @@ export function CoverStatus({ row }: { row: any }) {
     </span>
   );
 }
-export default function AlbumCover({ src, children }: { src?: string; children?: ReactNode }) {
+export default function AlbumCover({
+  src,
+  children,
+  alternatives = [],
+}: {
+  src?: string;
+  children?: ReactNode;
+  alternatives?: string[];
+}) {
+  const choices = Array.from(new Set([src, ...alternatives].filter(Boolean)));
+  const cover = choices.reduceRight<ReactNode>(
+    (fallback, url) => <ArtworkImage key={url} src={url} alt="" loading="lazy" fallback={fallback} />,
+    null,
+  );
   return (
     <div className="album-cover">
-      <ArtworkImage key={src} src={src} alt="" loading="lazy" />
+      {cover || <ArtworkImage alt="" />}
       {children}
     </div>
   );

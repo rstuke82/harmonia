@@ -428,7 +428,7 @@ export default function Discover({
                     {a.album}
                   </a>
                 </h3>
-                {a.recommendation_reason && <small className="muted">{a.recommendation_reason}</small>}
+                {a.recommendation_reason && <small className="muted">Last.fm · {a.recommendation_reason}</small>}
                 <p>
                   <a
                     className="artist-link"

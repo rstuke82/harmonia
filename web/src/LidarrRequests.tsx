@@ -23,6 +23,7 @@ type Download = {
   error_detail?: string;
 };
 type Request = {
+  discover_hidden?: boolean;
   availability_source?: string;
   availability_checked_at?: number;
   availability?: string;

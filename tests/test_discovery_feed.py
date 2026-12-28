@@ -135,8 +135,20 @@ class DiscoveryTests(unittest.TestCase):
 
         def lookup(name, _):
             return [
-                dict(artist=name, album="Record", released="2020"),
-                dict(artist=name, album="Future", released="2999"),
+                dict(
+                    artist=name,
+                    album="Record",
+                    released="2020",
+                    official=True,
+                    primary_type="Album",
+                ),
+                dict(
+                    artist=name,
+                    album="Future",
+                    released="2999",
+                    official=True,
+                    primary_type="Album",
+                ),
             ]
 
         args = ([("Artist", "", "")], {}, [])
@@ -163,7 +175,13 @@ class DiscoveryTests(unittest.TestCase):
                 feed,
                 "albums",
                 side_effect=lambda repo, name, mbid: [
-                    dict(artist=name, album="Record", released="2020")
+                    dict(
+                        artist=name,
+                        album="Record",
+                        released="2020",
+                        official=True,
+                        primary_type="Album",
+                    )
                 ],
             ),
         ):

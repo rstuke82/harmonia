@@ -10,6 +10,9 @@ from .config import Config
 from .discover import availability, history_present
 from .saved_views import DISCOVER, saved
 from .user_preferences import normalize, preferences
+from .discovery_policy import Rules, arrange, various
+from .album_catalog import mbid as valid_id
+from .album_apple_artwork import artwork as apple_artwork
 
 DAY = 86400
 
@@ -37,67 +40,92 @@ def albums(repo, artist, mbid):
             return []
         mbid = ids[0]
     data = musicbrainz_client.get(
-        repo, "release-group", {"artist": str(UUID(mbid)), "type": "album", "limit": 100}
+        repo,
+        "release-group",
+        {"query": f"arid:{UUID(mbid)} AND status:official AND primarytype:album", "limit": 100},
     )
     results = []
     for r in data["release-groups"]:
-        if r.get("secondary-types") or not r.get("first-release-date"):
+        if (
+            r.get("primary-type") != "Album"
+            or r.get("secondary-types")
+            or not r.get("first-release-date")
+            or any(
+                various(c.get("name"), c.get("artist", {}).get("id"))
+                for c in r.get("artist-credit", [])
+                if isinstance(c, dict)
+            )
+        ):
             continue
         group = str(UUID(r["id"]))
         results.append(
             dict(
                 artist=artist,
                 artist_mbid=mbid,
+                official=True,
+                primary_type="Album",
+                provider="MusicBrainz",
                 album=r["title"],
                 mbid=group,
                 released=r["first-release-date"],
                 artwork=f"https://coverartarchive.org/release-group/{group}/front-250",
             )
         )
-    return sorted(results, key=lambda x: x["released"], reverse=True)[:20]
+    return sorted(results, key=lambda x: x["released"], reverse=True)
 
 
-def rank(history, catalog, charts, cfg, mode, lookup, related):
-    counts = Counter(normalize(h[0]) for h in history if h[0])
-    names = {normalize(h[0]): h[0] for h in history if h[0]}
+def rank(history, catalog, charts, cfg, mode, lookup, related, rules=None):
+    rules = rules or Rules()
     known = {normalize(a["name"]): a for a in catalog.get("artists", []) if a.get("name")}
+    names = {normalize(h[0]): h[0] for h in history if h[0]}
+    counts = Counter(
+        normalize(h[0])
+        for h in history
+        if h[0] and rules.artist(h[0], known.get(normalize(h[0]), {}).get("mbid"))
+    )
     seeds = [names[k] for k, _ in counts.most_common(6)]
     candidates = []
     recent = (date.today() - timedelta(days=180)).isoformat()
     today = date.today().isoformat()
-    for artist in seeds:
+
+    def recommend(artist, seed, radio=False):
         key = normalize(artist)
         for row in lookup(artist, known.get(key, {}).get("mbid")):
-            if row["released"] <= today:
-                candidates.append(
-                    dict(
-                        row,
-                        section="New releases"
-                        if row["released"] >= recent
-                        else "Recommended for you",
-                        recommendation_reason=f"Because you listen to {artist}",
-                    )
+            if not rules.allows(row, strict=True) or row["released"] > today:
+                continue
+            section = "Recommended for you"
+            if radio and key not in known:
+                section = "Explore new artists"
+            elif row["released"] >= recent:
+                section = "New releases"
+            candidates.append(
+                dict(
+                    row,
+                    section=section,
+                    seed=seed,
+                    provider="ListenBrainz + MusicBrainz" if radio else "MusicBrainz",
+                    recommendation_reason=f"Because you listen to {seed}",
                 )
+            )
+
+    for artist in seeds:
+        recommend(artist, artist)
     if cfg["listenbrainz_token"]:
-        for artist in seeds[:3]:
-            for name in related(artist, mode)[:2]:
-                for row in lookup(name, known.get(normalize(name), {}).get("mbid"))[:3]:
-                    if row["released"] <= today:
-                        candidates.append(
-                            dict(
-                                row,
-                                section="Explore new artists"
-                                if normalize(name) not in known
-                                else "Recommended for you",
-                                recommendation_reason=f"Because you listen to {artist}",
-                            )
-                        )
-    # Lidarr tracks many unowned releases. Use these even without remote metadata.
+        for seed in seeds[:3]:
+            possible = (
+                a
+                for a in related(seed, mode)
+                if rules.artist(a, known.get(normalize(a), {}).get("mbid"))
+            )
+            for name in list(possible)[:2]:
+                recommend(name, seed, True)
     local = defaultdict(list)
+    verified = catalog.get("verified", {})
     for row in catalog.get("rows", []):
         artist = row.get("artist") or ""
         key = normalize(artist)
-        year = str(row.get("year") or "")
+        if key not in counts and not known.get(key, {}).get("monitored"):
+            continue
         if (
             not row.get("title")
             or row.get("type") != "Album"
@@ -105,37 +133,92 @@ def rank(history, catalog, charts, cfg, mode, lookup, related):
             or (row.get("statistics") or {}).get("trackFileCount")
         ):
             continue
-        new = year == today[:4] and known.get(key, {}).get("monitored")
+        group = row.get("album_id") or ""
+        proof = verified.get(group, {})
+        statuses = {str(r.get("status") or "").casefold() for r in row.get("releases") or []} - {""}
+        official = proof.get("official") is True or "official" in statuses
+        if statuses and not official:
+            continue
+        released = (
+            row.get("release_date") or proof.get("first_release_date") or row.get("year") or ""
+        )
+        if released > today:
+            continue
+        new = bool(
+            released
+            and (released >= recent or released == today[:4])
+            and known.get(key, {}).get("monitored")
+        )
         if key not in counts and not new:
             continue
-        local[key].append(
-            dict(
-                artist=artist,
-                album=row["title"],
-                mbid=row.get("album_id") or "",
-                artwork=row.get("artwork", ""),
-                released=year,
-                section="New releases" if new else "Recommended for you",
-                recommendation_reason=f"{year} · Monitored artist"
-                if new
-                else f"Because you listen to {artist}",
-            )
+        item = dict(
+            artist=artist,
+            artist_mbid=row.get("artist_mbid", ""),
+            album=row["title"],
+            mbid=group,
+            artwork=row.get("artwork", ""),
+            released=released,
+            primary_type=proof.get("primary_type") or row["type"],
+            official=True if official else None,
+            secondary_types=proof.get("secondary_types", []),
+            provider="Lidarr + MusicBrainz" if proof else "Lidarr",
+            section="New releases" if new else "Recommended for you",
+            recommendation_reason="From a monitored artist"
+            if new
+            else f"Because you listen to {artist}",
         )
+        if rules.allows(item, strict=not new):
+            local[key].append(item)
     for key in sorted(local, key=lambda x: -counts[x]):
-        candidates.extend(sorted(local[key], key=lambda a: a["released"], reverse=True)[:4])
-        if len(candidates) >= 240:
-            break
-    for item in charts:
-        key = normalize(item["artist"])
-        if key in counts:
-            candidates.append(
-                dict(
-                    item,
-                    section="Recommended for you",
-                    recommendation_reason=f"Because you listen to {item['artist']}",
-                )
+        candidates.extend(sorted(local[key], key=lambda a: a["released"], reverse=True)[:12])
+    # Chart placement alone cannot establish release status.
+    return candidates + [dict(c, provider="Apple Music") for c in charts if rules.allows(c)]
+
+
+def apple_search(artist, country):
+    from .artist_library import itunes_get, image_url
+
+    results = itunes_get(
+        "search", {"term": artist, "entity": "album", "country": country, "limit": 100}
+    )
+    found = {}
+    for item in results.get("results", []):
+        if normalize(item.get("artistName")) != normalize(artist):
+            continue
+        url = image_url(item.get("artworkUrl100"))
+        if url:
+            found.setdefault(
+                normalize(item.get("collectionName")), url.replace("100x100bb", "600x600bb")
             )
-    return candidates + charts
+    return found
+
+
+def covers(rows, repo):
+    links = repo.load("library_album_service_links")
+    saved = repo.load("library_album_apple_artwork")
+    extras = repo.load("local_artist_enrichment")
+    for row in rows:
+        group = valid_id(row.get("mbid") or row.get("lidarr_album_id"))
+        if not group:
+            continue
+        albums = extras.get(row.get("artist_mbid"), {}).get("albums", [])
+        matching = [a for a in albums if normalize(a.get("title")) == normalize(row.get("album"))]
+        apple = apple_artwork(
+            repo,
+            group,
+            (matching[0].get("artwork", "") if len(matching) == 1 else "")
+            or row.get("apple_fallback", ""),
+            saved_links=links,
+            saved_artwork=saved,
+        )
+        choices = [
+            row.get("artwork"),
+            apple,
+            f"https://coverartarchive.org/release-group/{group}/front-250",
+        ]
+        row["covers"] = list(
+            dict.fromkeys(url for url in choices if url and url.startswith(("https://", "/api/")))
+        )
 
 
 def refresh():
@@ -145,6 +228,12 @@ def refresh():
     catalog = inventory.current(repo, config)[1]
     # Ranking needs only album summaries. Discard the much larger track lists.
     catalog = {k: catalog.get(k, []) for k in ("rows", "artists")}
+    catalog["verified"] = {
+        r["id"]: r
+        for artist in repo.load("library_artist_catalog").values()
+        for r in artist.get("rows", [])
+        if r.get("id") and r.get("official") is True
+    }
     users = [
         u for u in accounts.users().values() if not u.get("disabled") and not u.get("pending_login")
     ]
@@ -171,6 +260,10 @@ def refresh():
         lambda: sources.charts(cfg["country"]),
         failures,
     )
+    from .file_tools import settings
+
+    apple_budget = 6 if settings()["itunes_enrichment"] else 0
+    artist_art = {}
     budget = 18
     retained = 0
 
@@ -183,7 +276,7 @@ def refresh():
         return cache(
             repo,
             "MusicBrainz",
-            mbid or normalize(name),
+            ("official-albums", mbid or normalize(name)),
             DAY,
             fetch,
             failures,
@@ -210,6 +303,7 @@ def refresh():
                 cfg["plex_mapping"].get(uid, "1" if accounts.is_owner(user) else ""), []
             )
         with accounts.as_user(user):
+            rules = Rules()
             mode = preferences().get("discovery_mode", "medium")
         previous = repo.load_one("discovery_feed", uid, {})
         if (
@@ -220,7 +314,31 @@ def refresh():
         ):
             retained += 1
             continue
-        rows = rank(history, catalog, charts, cfg, mode, lookup, related)
+        rows = rank(history, catalog, charts, cfg, mode, lookup, related, rules)
+        for row in rows:
+            if not valid_id(row.get("mbid")) or not row.get("seed"):
+                continue
+            artist = row["artist"]
+            if artist not in artist_art:
+
+                def search(artist=artist):
+                    nonlocal apple_budget
+                    apple_budget -= 1
+                    return apple_search(artist, cfg["country"])
+
+                artist_art[artist] = (
+                    cache(
+                        repo,
+                        "Apple artwork",
+                        (artist, cfg["country"]),
+                        7 * DAY,
+                        search,
+                        failures,
+                        allow_fetch=apple_budget > 0,
+                    )
+                    or {}
+                )
+            row["apple_fallback"] = artist_art[artist].get(normalize(row.get("album")), "")
         if not rows and previous.get("revision") == cfg.get("revision") and failures:
             retained += 1
             continue
@@ -265,8 +383,12 @@ def suggestions():
         for a in pending.values()
     }
     rows = []
-    for row in availability(feed["rows"]):
-        if history_present(row):
+    rules = Rules()
+    eligible = [
+        r for r in feed["rows"] if rules.allows(r, strict=r.get("section") == "Recommended for you")
+    ]
+    for row in availability(eligible):
+        if history_present(row) or not rules.allows(row):
             continue
         key = row.get("mbid") or row.get("lidarr_album_id")
         if (
@@ -281,15 +403,23 @@ def suggestions():
             row["availability"] = "Not available"
         row["requestable"] = row["availability"].lower() == "not available"
         rows.append(row)
-    return {**feed, "rows": rows}
+    covers(rows, repo)
+    return {**feed, "rows": arrange(rows)}
 
 
 def register(app):
     sources.register(app)
 
     @saved(
-        "album suggestions v1",
-        DISCOVER | {"discovery_feed", "discovery_settings", "lidarr_requests", "pending_requests"},
+        "album suggestions v118",
+        DISCOVER
+        | {
+            "local_artist_enrichment",
+            "discovery_feed",
+            "discovery_settings",
+            "lidarr_requests",
+            "pending_requests",
+        },
     )
     def prepared(mapping_revision):
         if mapping_revision != sources.settings().get("revision", ""):

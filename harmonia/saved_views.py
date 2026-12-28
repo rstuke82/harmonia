@@ -269,8 +269,11 @@ def saved(name, deps=COMMON, enabled=None):
             permission = permissions(user)
             # Refresh request projections after the status/artwork/requester schema change.
             schema = (
-                "requests-v2"
+                "requests-v3"
                 if name in ("requests", "personal requests", "personal downloads")
+                else name + "-118"
+                if name
+                in ("discovery v19", "listening history v110", "Plex recently added v20261008_10")
                 else name
             )
             identity = json.dumps(

@@ -107,7 +107,7 @@ export default function DiscoverShelves() {
       window.removeEventListener('saved-view-updated', update);
     };
   }, []);
-  const recent = [...requests].sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  const recent = requests.filter((r) => !r.discover_hidden).sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   return (
     <>
       <section className="discover-shelf">

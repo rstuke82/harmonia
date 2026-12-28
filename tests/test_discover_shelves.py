@@ -39,7 +39,7 @@ class DiscoverShelvesTests(unittest.TestCase):
         self.assertEqual(tracks.json.call_count, 1)
         self.assertEqual(albums.json.call_count, 1)
 
-    def test_recent_albums_deduplicate_sort_and_use_album_artist(self):
+    def test_recent_albums_deduplicate_and_exclude_various_album_artist(self):
         endpoint = next(
             r.endpoint
             for r in api.app.routes
@@ -62,6 +62,7 @@ class DiscoverShelvesTests(unittest.TestCase):
             },
             {
                 "plex_album_id": "b",
+                "plex_album_thumb": "/thumb-b",
                 "album": "New album",
                 "artist": "Band",
                 "plex_album_added_at": 200,
@@ -76,10 +77,10 @@ class DiscoverShelvesTests(unittest.TestCase):
             ),
         ):
             value = endpoint()
-        self.assertEqual([r["album_id"] for r in value["rows"]], ["plex:b", "plex:a"])
-        self.assertEqual(value["rows"][1]["artist"], "Various Artists")
+        self.assertEqual([r["album_id"] for r in value["rows"]], ["plex:b"])
+        self.assertEqual(value["rows"][0]["artist"], "Band")
         self.assertTrue(
-            value["rows"][1]["artwork"].startswith("/api/library/plex-albums/a/image?v=")
+            value["rows"][0]["artwork"].startswith("/api/library/plex-albums/b/image?v=")
         )
         self.assertEqual(value["checked_at"], 300)
 

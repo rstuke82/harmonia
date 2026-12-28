@@ -6,6 +6,7 @@ import hashlib
 import time
 import threading
 from . import network
+from .discovery_policy import Rules, arrange, mark_requests
 from .metadata_http import get as metadata_get
 from difflib import SequenceMatcher
 from fastapi import HTTPException, Query
@@ -329,8 +330,13 @@ def _refresh_lastfm():
         seeds = [seeds]
     suggestions = {}
     seed_names = {str(seed.get("name", "")).casefold() for seed in seeds if isinstance(seed, dict)}
+    rules = Rules()
     for seed in seeds:
-        if not isinstance(seed, dict) or not seed.get("name"):
+        if (
+            not isinstance(seed, dict)
+            or not seed.get("name")
+            or not rules.artist(seed["name"], seed.get("mbid"))
+        ):
             continue
         similar = lastfm("artist.getSimilar", artist=seed["name"], limit=4)
         candidates = similar.get("similarartists", {}).get("artist", [])
@@ -338,7 +344,11 @@ def _refresh_lastfm():
             candidates = [candidates]
         for candidate in candidates:
             name = candidate.get("name", "") if isinstance(candidate, dict) else ""
-            if not name or name.casefold() in seed_names:
+            if (
+                not name
+                or name.casefold() in seed_names
+                or not rules.artist(name, candidate.get("mbid"))
+            ):
                 continue
             try:
                 score = float(candidate.get("match", 0))
@@ -777,6 +787,9 @@ def album_association_key(artist, album):
 
 
 def availability(rows, apply_preferences=True, deduplicate=True):
+    if apply_preferences and rows:
+        rules = Rules()
+        rows = [r for r in rows if rules.allows(r)]
     if not rows:
         return []
     from .matching import Matcher
@@ -846,7 +859,7 @@ def availability(rows, apply_preferences=True, deduplicate=True):
     from .lidarr import config as lidarr_config
 
     base = lidarr_config(root_repository()).get("url", "").rstrip("/")
-    from .user_preferences import blocked, preferences
+    from .user_preferences import preferences
 
     prefs = preferences()
     bridge = model["_ctx"] if "tracks" in lidarr else None
@@ -861,12 +874,6 @@ def availability(rows, apply_preferences=True, deduplicate=True):
 
     saved_links = personal_repository().load("lastfm_album_links")
     by_mbid = {a.get("album_id"): a for a in lidarr.get("rows", []) if a.get("album_id")}
-    # Resolve reusable account-owned evidence once, rather than per history album.
-    preference_repo = personal_repository()
-    artist_rules = (
-        list(preference_repo.load("blocked_artists").values()) if apply_preferences else []
-    )
-    album_rules = list(preference_repo.load("blocked_albums").values()) if apply_preferences else []
     bridged_by_album = {}
     for track in (bridge or {}).get("tracks", []):
         pid = bridge["links"].get(str(track["id"]), {}).get("plex_id")
@@ -887,14 +894,7 @@ def availability(rows, apply_preferences=True, deduplicate=True):
     fresh = bool(checked_at and time.time() - checked_at < 86400)
     for row in rows:
         k = key(row["artist"], row["album"])
-        if (
-            (deduplicate and k in seen)
-            or not all(k)
-            or (
-                apply_preferences
-                and blocked(row, artist_rules=artist_rules, album_rules=album_rules)
-            )
-        ):
+        if (deduplicate and k in seen) or not all(k):
             continue
         seen.add(k)
         saved_link = saved_links.get(album_association_key(row["artist"], row["album"]), {})
@@ -1197,10 +1197,44 @@ def register(app):
             heading = "Album search"
         elif username.strip():
             data = root_repository().load("lastfm_recommendations").get(username.strip().casefold())
+            # Last.fm returns album IDs, not release-group IDs. Require an
+            # unambiguous official artist/title match in our saved catalog.
+            rules = Rules()
+            candidates = (data or {}).get("rows", [])
+            checked = []
+            catalogs = {}
+            for row in candidates:
+                if not rules.allows(row):
+                    continue
+                aid = row.get("artist_mbid")
+                if aid and not row.get("official"):
+                    if aid not in catalogs:
+                        catalogs[aid] = (
+                            root_repository()
+                            .load_one("library_artist_catalog", aid, {})
+                            .get("rows", [])
+                        )
+                    matches = [
+                        m
+                        for m in catalogs[aid]
+                        if m.get("official")
+                        and m.get("title", "").casefold() == row["album"].casefold()
+                    ]
+                    if len(matches) == 1:
+                        m = matches[0]
+                        row = dict(
+                            row,
+                            official=True,
+                            primary_type=m.get("primary_type"),
+                            secondary_types=m.get("secondary_types"),
+                            mbid=m.get("id"),
+                        )
+                if rules.allows(row, strict=True):
+                    checked.append(row)
             return {
                 "heading": "Recommended for you",
                 "lastfm_disabled": disabled,
-                "rows": availability((data or {}).get("rows", [])),
+                "rows": arrange(availability(checked)),
                 "refresh_required": data is None,
                 "updated_at": (data or {}).get("updated_at"),
                 "description": "Album suggestions based on your listening and similar artists.",
@@ -1674,12 +1708,12 @@ def register(app):
     @app.get("/api/requests-user")
     @saved("personal requests", REQUESTS)
     def own_requests():
-        return safe_requests()
+        return mark_requests(safe_requests())
 
     @app.get("/api/requests-user/downloads")
     @saved("personal downloads", REQUESTS)
     def downloads():
-        return safe_requests(True)
+        return mark_requests(safe_requests(True))
 
     @app.post("/api/requests-user/{album}/download-action")
     def download_action(album: str, body: DownloadAction):

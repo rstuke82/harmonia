@@ -9195,3 +9195,47 @@ a:focus-visible {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+/* Share each text and action row across adjacent recommendations. */
+.discover-grid.suggestion-grid > .album-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto 1fr auto auto;
+  gap: 0.45rem;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+@supports (grid-template-rows: subgrid) {
+  .discover-grid.suggestion-grid > .album-card {
+    grid-row: span 6;
+    grid-template-rows: subgrid;
+  }
+}
+.discover-grid.suggestion-grid .album-card :is(h3, p) {
+  margin: 0;
+}
+.suggestion-info {
+  display: grid;
+  gap: 0.35rem;
+  line-height: 1.4;
+}
+.suggestion-source {
+  font-weight: 600;
+  color: var(--accent);
+}
+.discover-grid.suggestion-grid .album-card .actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  width: 100%;
+  margin-top: 0.4rem;
+  align-items: center;
+}
+.discover-grid.suggestion-grid .album-card .actions > button {
+  min-width: 0;
+  padding: 0.45rem;
+  white-space: normal;
+}
+.suggestion-feedback:empty {
+  height: 0;
+}
