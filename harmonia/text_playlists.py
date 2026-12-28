@@ -135,6 +135,7 @@ def attach_export(body):
         state_put(
             config.repository, "apple_exports", key, {"tracks": rows, "revision": body.revision + 1}
         )
+        playlist["export_pending"] = True
         playlist["ready_to_sync"] = True
         config.save()
     return execute_job("sync", {"scope": "selected", "playlist_keys": [key]})

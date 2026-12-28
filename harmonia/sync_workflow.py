@@ -184,6 +184,7 @@ class PlaylistWorkflow:
 
         operation_error = False
 
+        newly_created = not plex_playlist_id
         if not plex_playlist_id:
             if not matched_tracks:
                 self._save_source_snapshot(mapping_key, observed_source_tracks)
@@ -221,7 +222,14 @@ class PlaylistWorkflow:
 
             recovery = Recovery(self, plex, mapping_key, plex_library, match_stats, protected)
             operation_error = not plex.replace_playlist_tracks(
-                plex_playlist_id, matched_tracks, recovery=recovery
+                plex_playlist_id,
+                matched_tracks,
+                recovery=recovery,
+                **(
+                    {"creating": True}
+                    if newly_created or playlist_entry.get("export_pending")
+                    else {}
+                ),
             )
             if operation_error:
                 # A failed write cannot validate legacy promotions or reused repairs.
@@ -443,6 +451,8 @@ class PlaylistWorkflow:
                 )
                 emit("Could not verify synced playlist:", exc)
         if not operation_error:
+            if matched_tracks:
+                playlist_entry.pop("export_pending", None)
             previous_sync = playlist_entry.get("last_synced")
             playlist_entry["last_synced"] = datetime.now().astimezone().isoformat()
             playlist_entry["ready_to_sync"] = False

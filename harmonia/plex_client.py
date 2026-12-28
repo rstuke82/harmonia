@@ -689,6 +689,18 @@ class PlexAPI:
             if attempt == 10 or not current or not result["order_matches"]:
                 return False
             gap = next((i for i, v in enumerate(current) if ids[i] != v), len(current))
+            if gap == len(current) and len(ids) - gap > 1:
+                if len(set(ids[gap:])) == len(ids) - gap:
+                    for start in range(gap, len(ids), 100):
+                        if not self.add_to_playlist(
+                            playlist_id, ",".join(ids[start : start + 100])
+                        ):
+                            break
+                    retained = self._playlist_track_ids(playlist_id)
+                    if retained == current:
+                        return False
+                    current = retained
+                    continue
             before = self.get_playlist_items(playlist_id)
             if [str(t.get("plex_id")) for t in before] != current:
                 return False
