@@ -18,6 +18,15 @@ class Matcher:
     ARTIST_ALIAS_LOOKUP = {}
     _alias_context = contextvars.ContextVar("matcher_aliases", default=None)
 
+    rejection_trace = contextvars.ContextVar("rejection_trace", default=None)
+
+    @classmethod
+    def reject(cls, message):
+        trace = cls.rejection_trace.get()
+        if trace is not None:
+            trace.append(message)
+        return None
+
     MATCH_THRESHOLD = 90
     PROMPT_THRESHOLD = 70
     MIN_DISPLAY_SCORE = 50
@@ -1215,7 +1224,9 @@ class Matcher:
                 return mapping_cache[search_key]
 
         if not plex_library:
-            return None
+            return cls.reject(
+                "No tracks in the saved inventory. Check the library selection and scan again."
+            )
 
         # The existing decision always isolates title>=95 / artist>=85
         # identities before ranking. Find that same complete pool first and
@@ -1238,7 +1249,21 @@ class Matcher:
             scored = fallback(cls, source_track, plex_library, pre_scored)
 
         if not scored:
-            return None
+            if cls.rejection_trace.get() is not None:
+                if pre_scored:
+                    index = max(pre_scored, key=lambda i: pre_scored[i]["identity_score"])
+                    candidate = plex_library[index]
+                    details = pre_scored[index]
+                    return cls.reject(
+                        f"Title score {details['title_score']:.0f}, artist score {details['artist_score']:.0f} for {candidate.get('artist') or 'unknown artist'}. Check artist credits or aliases."
+                    )
+                if cls._strong_title_indices(str(source_track.get("title", "")), plex_library):
+                    return cls.reject(
+                        "The closest titles conflict with the requested recording version or guest credits."
+                    )
+            return cls.reject(
+                "No eligible title and artist combination reached the confidence threshold. Check spelling, artist credits and recording versions."
+            )
 
         # First isolate strong title+artist identities. This prevents a
         # mediocre studio-album candidate from beating an exact song match
@@ -1278,7 +1303,9 @@ class Matcher:
                         and alternate.get("recording_id") == best_track.get("recording_id")
                     )
                 ):
-                    return None
+                    return cls.reject(
+                        "Multiple recordings have similar scores with an omitted guest credit."
+                    )
 
         # Automatic matching has two confidence paths:
         #
@@ -1300,7 +1327,9 @@ class Matcher:
             | cls._album_types(source_track.get("album", ""))
         )
         if "live" in best_details["candidate_variant_types"] and not source_live:
-            return None
+            return cls.reject(
+                "The closest candidate is live and the source does not request a live recording."
+            )
 
         strong_identity_match = (
             best_details["identity_score"] >= cls.MATCH_THRESHOLD
@@ -1320,4 +1349,12 @@ class Matcher:
         if strong_identity_match or strong_adjusted_match:
             return best_track["plex_id"]
 
-        return None
+        if missing_requested_variant_types:
+            return cls.reject(
+                "Missing requested version: " + ", ".join(sorted(missing_requested_variant_types))
+            )
+        if best_details["album_provenance_mismatch"]:
+            return cls.reject("The candidate album does not match the required release.")
+        return cls.reject(
+            f"Below automatic confidence requirements. Title score {best_details['title_score']:.0f}, artist score {best_details['artist_score']:.0f}, identity {best_details['identity_score']:.0f}, adjusted {best_details['adjusted_score']:.0f}. Threshold {cls.MATCH_THRESHOLD}."
+        )

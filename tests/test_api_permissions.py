@@ -44,7 +44,7 @@ class Beta11API(unittest.TestCase):
         for user in (self.admin, self.member):
             accounts.put("accounts", user["id"], user)
 
-    async def http(self, path, method="GET", token="", body=None, user=None):
+    async def http(self, path, method="GET", token="", body=None, user=None, query=b""):
         headers = [(b"host", b"test"), (b"content-type", b"application/json")]
         if token:
             headers.append((b"authorization", ("Bearer " + token).encode()))
@@ -83,7 +83,7 @@ class Beta11API(unittest.TestCase):
             "scheme": "http",
             "path": path,
             "raw_path": path.encode(),
-            "query_string": b"",
+            "query_string": query,
             "root_path": "",
             "headers": headers,
             "client": ("127.0.0.1", 1),
@@ -165,6 +165,27 @@ class Beta11API(unittest.TestCase):
             job = api.job_store().get(body["job_id"])
         self.assertEqual(job["action"], "add")
         self.assertEqual(job["payload"]["trigger_label"], "iOS Shortcut / API")
+
+    def test_recheck_account_isolation(self):
+        def queue(user, query=b""):
+            return asyncio.run(
+                self.http(
+                    "/api/missing/recheck",
+                    method="POST",
+                    body={"all_missing": True},
+                    user=user,
+                    query=query,
+                )
+            )
+
+        self.assertEqual(queue(self.member, b"user_id=1")[0], 403)
+        status, row = queue(self.admin, b"user_id=2")
+        self.assertEqual(status, 202)
+        with accounts.as_user(accounts.users()["2"]):
+            self.assertEqual(api.job_store().get(row["id"])["action"], "recheck_missing")
+        self.assertFalse(jobs.Store(self.repo).get(row["id"]))
+        accounts.put("accounts", "2", {**self.member, "can_playlists": False})
+        self.assertEqual(queue(self.member)[0], 403)
 
     def test_playlist_permission_applies_to_api_key(self):
         member = accounts.users()["2"]

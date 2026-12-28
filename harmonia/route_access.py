@@ -49,6 +49,7 @@ MEMBER_ROUTES = {
     ("GET", "/api/search"),
     ("DELETE", "/api/playlists/{playlist_key:path}"),
     ("POST", "/api/missing/automatic"),
+    ("POST", "/api/missing/recheck"),
     ("POST", "/api/tracks/details"),
     ("POST", "/api/tracks/preview"),
     ("GET", "/api/job-history"),
@@ -148,6 +149,7 @@ PLAYLIST_WRITES = {
     ("POST", "/api/ignored/restore"),
     ("PUT", "/api/playlists/sync-mode"),
     ("POST", "/api/missing/automatic"),
+    ("POST", "/api/missing/recheck"),
     ("POST", "/api/jobs/{job_id}/cancel"),
     ("POST", "/api/v1/share"),
     ("POST", "/api/playlists/text"),
@@ -222,6 +224,7 @@ async def require_route_access(request: Request):
             ("GET", "/api/playlists"),
             ("POST", "/api/missing/candidates"),
             ("POST", "/api/missing/automatic"),
+            ("POST", "/api/missing/recheck"),
         }:
             raise HTTPException(400, "User selection is not supported for this operation.")
         from .accounts import users

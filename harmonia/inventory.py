@@ -203,6 +203,10 @@ def scan(service, force=False):
 
     queue_pending(root_repository())
     reconciliation = queue_reconciliation(repo)
+    from .missing_recheck import queue_scan
+
+    if service == "plex":
+        queue_scan(repo, result)
     from .accounts import member_stores, as_user, actor, is_owner
 
     if not actor() or is_owner(actor()):
@@ -214,7 +218,7 @@ def scan(service, force=False):
                     try:
                         member_client = _health_plex(_config(read_only=True, namespaces=[]))
                         member_rows = member_client._fetch_library()
-                        publish(
+                        member_scan = publish(
                             member_store.repository,
                             "plex",
                             identity(member_client),
@@ -228,6 +232,8 @@ def scan(service, force=False):
                         )
                         continue
                 queue_reconciliation(member_store.repository)
+                if service == "plex":
+                    queue_scan(member_store.repository, member_scan)
     failed = (result.get("rename_preview") or {}).get("failed_artists", [])
     summary = f"Scanned {result['count']} {service} items; inventories linked to Harmonia tracks."
     if failed:

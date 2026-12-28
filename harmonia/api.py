@@ -1235,7 +1235,14 @@ def missing_tracks(scope: Literal["all", "favorites"] = "all"):
                             {"LOST" if t.get("status") == "lost" else "Missing" for t in matches}
                         ),
                         "count": len(matches),
-                        "last_checked": playlist.get("last_match_attempt")
+                        "recheck_reasons": sorted(
+                            {t["recheck_reason"] for t in matches if t.get("recheck_reason")}
+                        ),
+                        "last_checked": max(
+                            (t["rechecked_at"] for t in matches if t.get("rechecked_at")),
+                            default=None,
+                        )
+                        or playlist.get("last_match_attempt")
                         or playlist.get("last_synced"),
                     }
                 )
@@ -2073,6 +2080,10 @@ def _health_batch(playlists, config):
 
 
 def execute_job(action, payload):
+    if action == "recheck_missing":
+        from .missing_recheck import execute
+
+        return execute(payload)
     if action == "musicbrainz_lookup":
         from .lidarr import execute_lookup
 
@@ -2721,6 +2732,23 @@ def remove_playlist(playlist_key: str):
                     "DELETE FROM state WHERE namespace=? AND key=?", (namespace, playlist_key)
                 )
         return {"deleted": True, "plex_playlist_untouched": True}
+
+
+class MissingRecheck(BaseModel):
+    title: str | None = Field(default=None, max_length=2000)
+    artist: str | None = Field(default=None, max_length=2000)
+    all_missing: bool = False
+
+
+@app.post("/api/missing/recheck", status_code=202)
+def enqueue_recheck(request: MissingRecheck):
+    if request.all_missing and request.title is None and request.artist is None:
+        payload = {}
+    elif not request.all_missing and request.title is not None and request.artist is not None:
+        payload = {"title": request.title, "artist": request.artist}
+    else:
+        raise HTTPException(422, "Select a track or explicitly request all missing tracks.")
+    return {"id": job_store().enqueue("recheck_missing", payload)}
 
 
 @app.post("/api/missing/automatic")

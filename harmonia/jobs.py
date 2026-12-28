@@ -32,6 +32,7 @@ ACTIONS = {
     "album_finalize",
     "release_change",
     "reconcile",
+    "recheck_missing",
     "retry_missing",
     "playlist_settings",
     "availability",
@@ -1019,7 +1020,8 @@ class Manager:
 
             with (
                 destinations(store, job["payload"])
-                if worker_for(job["action"]) in ("playlist", "health")
+                if job["action"] != "recheck_missing"
+                and worker_for(job["action"]) in ("playlist", "health")
                 else contextlib.nullcontext()
             ):
                 result = api.execute_job(job["action"], job["payload"])

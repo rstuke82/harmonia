@@ -693,6 +693,41 @@ function Missing({
   const [checked, setChecked] = useState<string[]>([]),
     [bulk, setBulk] = useState<MissingTrack[] | null>(null),
     [notice, setNotice] = useState('');
+  const [checking, setChecking] = useState(false);
+  const canRecheck = account?.admin || account?.can_playlists !== false;
+  async function recheck(track?: MissingTrack) {
+    setChecking(true);
+    setNotice('');
+    setError('');
+    const users = account?.admin
+      ? [
+          ...new Set(
+            tracks
+              .map((t) => t.user_id)
+              .filter((id) => (track ? id === track.user_id : userFilter === 'all' || id === userFilter)),
+          ),
+        ]
+      : [undefined];
+    let queued = 0;
+    try {
+      for (const id of users) {
+        await request('/api/missing/recheck' + (id ? '?user_id=' + encodeURIComponent(id) : ''), {
+          method: 'POST',
+          body: JSON.stringify(track ? { title: track.title, artist: track.artist } : { all_missing: true }),
+        });
+        queued++;
+      }
+      setNotice(
+        (track ? track.title : 'All missing tracks') +
+          ' queued for recheck. Successful matches are ready for the next sync.',
+      );
+      window.dispatchEvent(new Event('jobs-refresh'));
+    } catch (e: any) {
+      setError((queued ? queued + ' accounts queued. ' : '') + e.message);
+    } finally {
+      setChecking(false);
+    }
+  }
   const canSelect = !account?.admin || userFilter === account?.id;
   const trackId = (t: MissingTrack) => JSON.stringify([t.user_id, t.title, t.artist, t.album || '']);
   useEffect(() => {
@@ -760,6 +795,16 @@ function Missing({
     <section className="panel missing-list">
       <div className="list-controls">
         <h2>Missing tracks</h2>
+        {canRecheck && (
+          <button
+            disabled={
+              checking || !tracks.some((t) => !account?.admin || userFilter === 'all' || t.user_id === userFilter)
+            }
+            onClick={() => recheck()}
+          >
+            Recheck All Missing
+          </button>
+        )}
         {account?.admin && (
           <label className="missing-user-filter">
             <span>User</span>
@@ -806,8 +851,8 @@ function Missing({
         </div>
       </div>
       <p className="muted">
-        An occurrence is one appearance of a track. Expand the counts to see its playlists. Filters combine across
-        categories; choices within a category include either option.
+        Rechecks use the latest saved Plex scan. Recheck All Missing covers the selected users, including tracks hidden
+        by filters. Plex updates on sync. Expand a track’s occurrence count to see its playlists.
       </p>
       <p className="list-count">
         {rows.length} of {tracks.length} tracks
@@ -893,6 +938,11 @@ function Missing({
               {(!t.user_id || t.user_id === account?.id) && queuedMatchFor(matchQueue, t) && (
                 <span className="pill queued">Match queued</span>
               )}
+              {canRecheck && (
+                <button disabled={checking} onClick={() => recheck(t)}>
+                  Recheck Match
+                </button>
+              )}
               <button onClick={() => setSelected(t)}>
                 {(!t.user_id || t.user_id === account?.id) && queuedMatchFor(matchQueue, t)
                   ? 'Change Queued Match'
@@ -917,7 +967,16 @@ function Missing({
               </a>
             </p>
           )}
-          <small>Last checked by sync/match: {stamp(t.last_checked)}</small>
+          <small>Last checked: {stamp(t.last_checked)}</small>
+          <details>
+            <summary>Match diagnostics</summary>
+            {t.memberships.map((m) => (
+              <p key={m.key}>
+                <strong>{m.name}</strong> ·{' '}
+                {m.recheck_reasons?.join(' ') || 'Run Recheck Match to see why this track is unresolved.'}
+              </p>
+            ))}
+          </details>
           <details>
             <summary>
               {t.occurrence_count} occurrences in {t.playlist_count} playlists

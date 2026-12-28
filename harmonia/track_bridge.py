@@ -10,6 +10,9 @@ import threading
 from collections import OrderedDict
 from collections import defaultdict
 
+PENDING_INVENTORY = (
+    "Lidarr track inventory is missing or stale. Run Scan Lidarr Library and recheck."
+)
 _UNSET = object()
 _context = contextvars.ContextVar("catalog_matching", default=_UNSET)
 
@@ -264,7 +267,8 @@ def match(cls, source, plex, mapping=None):
     cache = (ctx or {}).get("_negative_matches")
     lock = (ctx or {}).get("_negative_lock")
     eligible = (
-        cache is not None
+        cls.rejection_trace.get() is None
+        and cache is not None
         and lock is not None
         and ctx.get("_plex_snapshot") is plex
         and not ctx.get("pending")
@@ -304,7 +308,7 @@ def _match(cls, source, plex, mapping=None):
     if ctx is None:
         return cls._match_catalog_track(source, plex, {})
     if ctx["pending"]:
-        return None
+        return cls.reject(PENDING_INVENTORY)
     # Harmonia-added tracks selected from the Lidarr inventory retain their
     # recording identity, so they do not need to be rediscovered by title.
     recording_id = str(source.get("recording_id") or "")
@@ -356,7 +360,7 @@ def _match(cls, source, plex, mapping=None):
         if len({t.get("recording_id") or t["id"] for t in same}) > 1:
             chosen = duration_recording(source, same)
             if chosen is None:
-                return None
+                return cls.reject("Multiple recordings match and duration cannot distinguish them.")
             # Duration only resolves identity ambiguity; normal acceptance
             # and recording/version protections must still pass.
             lid = cls._match_catalog_track(source, [chosen], {})

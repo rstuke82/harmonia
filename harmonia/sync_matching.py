@@ -477,6 +477,7 @@ class TrackMatching:
                     "artist": t["artist"],
                     "album": t.get("album", ""),
                     "source_id": t.get("source_id", ""),
+                    **({"recording_id": t["recording_id"]} if t.get("recording_id") else {}),
                     "duration": t.get("duration"),
                     "artists": t.get("artists", []),
                 }

@@ -94,6 +94,7 @@ export type MissingTrack = {
     last_checked?: string;
     source?: string;
     favorite?: boolean;
+    recheck_reasons?: string[];
     statuses?: string[];
   }[];
 };

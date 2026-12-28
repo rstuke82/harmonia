@@ -19,6 +19,7 @@ const names: Record<string, string> = {
   album_finalize: 'Finalize Imported Album',
   release_change: 'Change Album Release',
   reconcile: 'Reconcile Availability',
+  recheck_missing: 'Recheck Missing Tracks',
   retry_missing: 'Retry Missing Matches',
   playlist_settings: 'Update Playlist Settings',
   availability: 'Check Media Availability',
