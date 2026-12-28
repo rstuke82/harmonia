@@ -93,6 +93,7 @@ class TrackMatching:
         emit("→ Matching tracks...")
 
         matched_tracks = []
+        matched_sources = []
         unmatched = []
         new_matches = []
         lost_matches = []
@@ -178,6 +179,7 @@ class TrackMatching:
                 "album": "",
             }
             allow_automatic_match = True
+            replacement = None
 
             if search_key in playlist_mapping:
                 cached_id = str(playlist_mapping[search_key])
@@ -248,6 +250,12 @@ class TrackMatching:
                         mapping_key,
                         search_key,
                     )
+                    if record_provenance and cached_id not in plex_by_id:
+                        from .sync_recovery import prior_replacement
+
+                        replacement = prior_replacement(
+                            self, plex, track, cached_id, stale_provenance, plex_by_id
+                        )
                     previous_match = self._previous_match_snapshot(
                         mapping_key,
                         search_key,
@@ -283,7 +291,7 @@ class TrackMatching:
                         )
 
             if not cached_valid and allow_automatic_match:
-                plex_id = Matcher.match_track(
+                plex_id = replacement or Matcher.match_track(
                     track,
                     plex_library,
                     playlist_mapping,
@@ -305,6 +313,7 @@ class TrackMatching:
 
             if plex_id:
                 matched_tracks.append(str(plex_id))
+                matched_sources.append(track)
 
                 if stale_cached_mapping and stale_provenance == "automatic":
                     recovered_lost.append(
@@ -453,6 +462,7 @@ class TrackMatching:
             playlist_mapping,
             plex_library,
             {
+                "matched_sources": matched_sources,
                 "new_matches": new_matches,
                 "lost_matches": lost_matches,
                 "recovered_lost": recovered_lost,

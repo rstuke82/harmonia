@@ -141,6 +141,11 @@ class PlaylistWorkflow:
                 f"Applied playlist edits: {len(observed_source_tracks)} source tracks → {len(source_tracks)} effective tracks"
             )
 
+        prior_mapping = dict(self.config.mapping.get(mapping_key, {}))
+        prior_metadata = dict(self.config.match_metadata.get(mapping_key, {}))
+        protected = {
+            k for k in prior_mapping if self._get_match_provenance(mapping_key, k) != "automatic"
+        }
         (
             matched_tracks,
             unmatched,
@@ -210,7 +215,25 @@ class PlaylistWorkflow:
             playlist_entry["plex_playlist_id"] = plex_playlist_id
             self.config.save()
         if matched_tracks:
-            operation_error = not plex.replace_playlist_tracks(plex_playlist_id, matched_tracks)
+            from .sync_recovery import Recovery
+
+            recovery = Recovery(self, plex, mapping_key, plex_library, match_stats, protected)
+            operation_error = not plex.replace_playlist_tracks(
+                plex_playlist_id, matched_tracks, recovery=recovery
+            )
+            if operation_error:
+                # A failed write cannot validate legacy promotions or reused repairs.
+                bucket = self.config.match_metadata.setdefault(mapping_key, {})
+                for key in prior_mapping.keys() & playlist_mapping.keys():
+                    if key in protected or playlist_mapping[key] != prior_mapping[key]:
+                        playlist_mapping[key] = prior_mapping[key]
+                        if key in prior_metadata:
+                            bucket[key] = prior_metadata[key]
+                        else:
+                            bucket.pop(key, None)
+            else:
+                recovery.commit(matched_tracks)
+                plex_library = recovery.library
         elif source_type == "text":
             operation_error = not plex.replace_playlist_tracks(plex_playlist_id, [])
         else:

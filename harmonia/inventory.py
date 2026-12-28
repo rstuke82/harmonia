@@ -19,7 +19,7 @@ def snapshot(repo, service, key):
     return value if value.get("identity") == key else {}
 
 
-def publish(repo, service, key, rows, started, **extra):
+def publish(repo, service, key, rows, started, *, recovery=False, **extra):
     value = {
         "identity": key,
         "rows": rows,
@@ -38,6 +38,16 @@ def publish(repo, service, key, rows, started, **extra):
             # Artwork can change while a service fetch is in flight. Carry
             # those verified newer image paths into the published snapshot.
             fetched_at = time.time() - (time.monotonic() - started)
+            if recovery:
+                previous = db.execute(
+                    """SELECT json_extract(value,'$.identity'),json_extract(value,'$.checked_at'),json_extract(value,'$.machine_identifier') FROM state WHERE namespace='inventory' AND key='plex'"""
+                ).fetchone()
+                if previous and (
+                    previous[0] != key
+                    or (previous[1] or 0) > fetched_at
+                    or (previous[2] and previous[2] != value.get("machine_identifier"))
+                ):
+                    raise ValueError("Inventory changed during recovery")
             newer = {}
             for edit in root_repository().load("artwork_plex_sync").values():
                 if (

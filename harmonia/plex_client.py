@@ -131,6 +131,17 @@ class PlexAPI:
                     raise ValueError("Invalid Plex track list")
 
             rows = self._parse_library_tracks(payload)
+            if self.strict_errors:
+                container = payload["MediaContainer"]
+                if (
+                    len(rows) != len(container.get("Metadata", []))
+                    or any(
+                        container.get(field) is not None and int(container[field]) != len(rows)
+                        for field in ("size", "totalSize")
+                    )
+                    or int(container.get("offset") or 0) != 0
+                ):
+                    raise ValueError("Plex returned an incomplete music inventory")
             if not rows:
                 return rows
             # Album dates come from Plex album metadata, not track imports.
@@ -642,7 +653,7 @@ class PlexAPI:
             emit(f"Error adding to playlist: {e}")
             return False
 
-    def replace_playlist_tracks(self, playlist_id, track_ids):
+    def replace_playlist_tracks(self, playlist_id, track_ids, *, recovery=None):
         """Recover failed writes before replacing an existing playlist.
 
         Persist the previous ordered occurrences before any destructive call.
@@ -675,6 +686,15 @@ class PlexAPI:
                 if current == ids:
                     jobs.output("Plex playlist contents and order unchanged; skipping track writes")
                     return True
+                if recovery:
+                    ids = recovery.preflight(ids, current)
+                    if ids is None:
+                        jobs.output(
+                            "Could not safely repair every missing track. Playlist left unchanged."
+                        )
+                        return False
+                    if current == ids:
+                        return True
                 repo.put(
                     "playlist_write_recovery",
                     key,
@@ -683,26 +703,39 @@ class PlexAPI:
                 try:
                     success = self._write_playlist_tracks(playlist_id, ids)
                     if success:
+                        actual = self._playlist_track_ids(playlist_id)
                         if self._verify_playlist_tracks(
-                            playlist_id, ids, allow_duplicate_collapse=True
+                            playlist_id, ids, allow_duplicate_collapse=True, actual=actual
                         ):
                             repo.delete("playlist_write_recovery", key)
                             return True
                         # Some Plex servers accept a batch but omit or reorder
                         # its items. Retry individual ordered writes once, with
                         # the durable recovery snapshot still in place.
-                        jobs.output(
-                            "Plex batch verification failed; retrying individual ordered additions"
-                            if len(set(ids)) == len(ids)
-                            else "Plex did not retain the verified repeated occurrences; restoring previous contents"
-                        )
-                        if (
-                            len(set(ids)) == len(ids)
-                            and self._write_playlist_tracks(playlist_id, ids, individual=True)
-                            and self._verify_playlist_tracks(playlist_id, ids)
-                        ):
-                            repo.delete("playlist_write_recovery", key)
-                            return True
+                        retry = recovery.plan(ids, actual) if recovery else ids
+                        if retry is not None:
+                            unique = len(set(retry)) == len(retry)
+                            if unique or retry != ids:
+                                jobs.output(
+                                    "Retrying playlist with replacement IDs"
+                                    if retry != ids
+                                    else "Plex batch verification failed; retrying individual ordered additions"
+                                )
+                                if self._write_playlist_tracks(
+                                    playlist_id, retry, individual=unique and retry == ids
+                                ):
+                                    actual = self._playlist_track_ids(playlist_id)
+                                    if self._verify_playlist_tracks(
+                                        playlist_id, retry, actual=actual
+                                    ):
+                                        repo.delete("playlist_write_recovery", key)
+                                        return True
+                                    if recovery:
+                                        recovery.report(retry, actual)
+                            else:
+                                jobs.output(
+                                    "Plex did not retain the verified repeated occurrences; restoring previous contents"
+                                )
                 except Exception:
                     # Never expose a service URL/token from an exception here.
                     jobs.output("Plex playlist update failed; restoring previous contents")
@@ -718,10 +751,13 @@ class PlexAPI:
             finally:
                 self.strict_errors = strict
 
-    def _verify_playlist_tracks(self, playlist_id, expected, allow_duplicate_collapse=False):
+    def _verify_playlist_tracks(
+        self, playlist_id, expected, allow_duplicate_collapse=False, *, actual=None
+    ):
         from . import jobs
 
-        actual = self._playlist_track_ids(playlist_id)
+        if actual is None:
+            actual = self._playlist_track_ids(playlist_id)
         if actual == expected:
             return True
         if allow_duplicate_collapse:
