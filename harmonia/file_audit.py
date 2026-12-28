@@ -24,14 +24,16 @@ def stable_track_id(track, tags=None):
     )
 
 
-def upgrade_reason(tags):
+def upgrade_reason(tags, path=""):
+    if silent_placeholder(path, tags):
+        return ""
     codec = str(tags.get("codec") or tags.get("format") or "").upper()
     try:
         bitrate = int(tags.get("bitrate") or 0)
     except (ValueError, TypeError, OverflowError):
         return ""
-    if 0 < bitrate < 256000:
-        return f"{codec or 'Audio'} bitrate is {bitrate / 1000:g} kbps, below 256 kbps."
+    if 0 < bitrate < 250880:
+        return f"{codec or 'Audio'} bitrate is {bitrate / 1000:g} kbps, below 250.88 kbps (256 kbps with 2% tolerance)."
     return ""
 
 
@@ -395,7 +397,7 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
                 track or tags,
                 {"codec": "FLAC", "bits_per_sample": 24, "stable_track_id": stable},
             )
-        reason = upgrade_reason(tags) if tags else ""
+        reason = upgrade_reason(tags, path) if tags else ""
         if reason:
             upgrade_ids.add(stable)
             add(
@@ -431,7 +433,8 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
         if old.get("issue") not in ("Upgrade candidate", "iTunes Match review"):
             continue
         if old.get("issue") == "Upgrade candidate" and not upgrade_reason(
-            old.get("evidence") or {}
+            {**(old.get("evidence") or {}), "title": old.get("title")},
+            (old.get("files") or [""])[0],
         ):
             continue
         stable = str(old.get("evidence", {}).get("stable_track_id") or "")

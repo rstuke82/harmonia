@@ -74,10 +74,11 @@ class Beta10(unittest.TestCase):
 
     def test_upgrade_rules_and_naming(self):
         for codec in ("MP3", "AAC", "FLAC", "ALAC", "Opus", "WAV"):
-            for rate in (None, "unknown", 0, -1, 256000, 320000):
+            for rate in (None, "unknown", 0, -1, 250880, 255576, 255999, 256000, 320000):
                 self.assertFalse(upgrade_reason({"codec": codec, "bitrate": rate}))
-            self.assertTrue(upgrade_reason({"codec": codec, "bitrate": 255999}))
-        self.assertFalse(upgrade_reason({"codec": "AAC", "bitrate": 256000}))
+            self.assertTrue(upgrade_reason({"codec": codec, "bitrate": 250879}))
+        self.assertFalse(upgrade_reason({"title": "[silence]", "bitrate": 128000}))
+        self.assertFalse(upgrade_reason({"bitrate": 128000}, "21 - [silence].m4a"))
         self.assertFalse(upgrade_reason({"codec": "ALAC", "bitrate": 800000}))
         self.assertTrue(upgrade_reason({"codec": "AAC", "bitrate": 192000}))
         self.assertFalse(upgrade_reason({"codec": "AAC", "bitrate": 326000}))
