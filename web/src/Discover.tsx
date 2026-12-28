@@ -358,7 +358,7 @@ export default function Discover({
     <>
       {home && (
         <>
-          <Suggestions onRequest={setSelected} onLink={setLinking} />
+          <Suggestions key={user?.id} onRequest={setSelected} onLink={setLinking} />
           <DiscoverShelves />
         </>
       )}

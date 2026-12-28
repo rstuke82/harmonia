@@ -120,7 +120,12 @@ def tracearr(cfg, pages=25):
             if not item.get("watched") and (item.get("durationMs") or 0) < 30000:
                 continue
             history[key].append(
-                (item["artistName"], item.get("albumName") or "", item.get("mediaTitle") or "")
+                (
+                    item["artistName"],
+                    item.get("albumName") or "",
+                    item.get("mediaTitle") or "",
+                    item["stoppedAt"],
+                )
             )
         if len(rows) < 100 or page * 100 >= data["meta"]["total"]:
             break
@@ -154,7 +159,12 @@ def plex_history(plex):
             ):
                 continue
             history[str(item.get("accountID"))].append(
-                (item["grandparentTitle"], item.get("parentTitle", ""), item.get("title", ""))
+                (
+                    item["grandparentTitle"],
+                    item.get("parentTitle", ""),
+                    item.get("title", ""),
+                    item["viewedAt"],
+                )
             )
         if (
             len(rows) < 100

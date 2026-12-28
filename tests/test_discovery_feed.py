@@ -102,7 +102,7 @@ class DiscoveryTests(unittest.TestCase):
         with patch.object(src, "read", return_value={"MediaContainer": {"Metadata": rows}}):
             self.assertEqual(
                 src.plex_history(dict(url="http://plex", token="secret", music_library_key="3")),
-                {"1": [("Singer", "", "")]},
+                {"1": [("Singer", "", "", play["viewedAt"])]},
             )
 
     def test_cache_reuses_on_outage(self):
@@ -164,11 +164,16 @@ class DiscoveryTests(unittest.TestCase):
         with (
             patch.object(feed, "Config"),
             patch.object(feed.inventory, "current", return_value=({}, {})),
-            patch.object(src, "tracearr", return_value=({}, {"a:1": [("Owner artist", "", "")]})),
+            patch.object(
+                src, "tracearr", return_value=({}, {"a:1": [("Owner artist", "", "", time.time())]})
+            ),
             patch.object(
                 src,
                 "plex_history",
-                return_value={"4": [("Member artist", "", "")], "1": [("Skip", "", "")]},
+                return_value={
+                    "4": [("Member artist", "", "", time.time())],
+                    "1": [("Skip", "", "")],
+                },
             ),
             patch.object(src, "charts", return_value=[]),
             patch.object(
@@ -189,6 +194,8 @@ class DiscoveryTests(unittest.TestCase):
         owner, member = [self.repo.load_one("discovery_feed", key) for key in ("10", "20")]
         self.assertEqual(owner["source"], "Tracearr")
         self.assertEqual(member["source"], "Plex")
+        self.assertEqual(member["stats"]["7"]["artists"][0]["name"], "Member artist")
+        self.assertEqual(owner["stats"]["90"]["artists"][0]["name"], "Owner artist")
         self.assertEqual([r["artist"] for r in member["rows"]], ["Member artist"])
         self.assertEqual([r["artist"] for r in owner["rows"]], ["Owner artist"])
 
@@ -220,3 +227,18 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(
             len([s for s in store.schedules() if s["action"] == "discovery_refresh"]), 1
         )
+
+    def test_listening_windows(self):
+        from harmonia.listening_stats import summarize, played_at
+
+        now = played_at("2026-12-28T12:00:00Z")
+        rows = [
+            ("Singer", "Album", "Hit", now - d * 86400) for d in (0, 0, 6, 7, 29, 30, 89, 90, -1)
+        ]
+        rows.extend([("Other", "Album", "Hit", now * 1000), ("Missing", "", "", "unknown")])
+        stats = summarize(rows, now)
+        self.assertEqual([x["plays"] for x in stats.values()], [4, 6, 8])
+        self.assertEqual(stats["7"]["daily"], [1, 0, 0, 0, 0, 0, 3])
+        self.assertEqual(stats["7"]["active_days"], 2)
+        self.assertEqual(stats["7"]["track_count"], 2)
+        self.assertEqual(len(stats["7"]["albums"]), 2)

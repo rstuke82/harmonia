@@ -9239,3 +9239,67 @@ a:focus-visible {
 .suggestion-feedback:empty {
   height: 0;
 }
+
+.listening-stats {
+  margin: 1rem 0;
+}
+.listening-stats summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.listening-period,
+.listening-axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.listening-period {
+  margin: 1rem 0;
+}
+.listening-axis {
+  justify-content: space-between;
+  font-size: 0.82rem;
+}
+.listening-counts,
+.listening-ranks {
+  display: grid;
+  gap: 1rem;
+}
+.listening-counts {
+  grid-template-columns: repeat(4, 1fr);
+}
+.listening-counts strong {
+  display: block;
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.listening-stats svg {
+  display: block;
+  width: 100%;
+  height: 7rem;
+  fill: var(--accent);
+  border-bottom: 1px solid currentColor;
+  margin-bottom: 0.4rem;
+}
+.listening-ranks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.listening-ranks ol {
+  padding-left: 1.5rem;
+}
+.listening-ranks li div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.listening-ranks small {
+  display: block;
+}
+@media (max-width: 600px) {
+  .listening-counts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

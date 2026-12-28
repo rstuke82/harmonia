@@ -1,3 +1,4 @@
+import ListeningStats from './ListeningStats';
 import { useState, useEffect } from 'react';
 import { request, savedPath } from './api';
 import { useAccount } from './Auth';
@@ -78,6 +79,7 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
           {user?.admin && <a href="#settings/tasks">Jobs &amp; Cache →</a>}
         </div>
       )}
+      {data && <ListeningStats stats={data.stats} />}
       {data?.updated_at && !data.rows.length && <p>No new albums match your preferences.</p>}
       {['Recommended for you', 'New releases', 'Explore new artists', 'Trending now'].map((section) => {
         const rows = data?.rows.filter((a: any) => a.section === section) || [],

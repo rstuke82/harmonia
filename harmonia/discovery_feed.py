@@ -7,6 +7,7 @@ import time
 from uuid import UUID
 from . import accounts, discovery_sources as sources, inventory, jobs, musicbrainz_client
 from .config import Config
+from .listening_stats import summarize
 from .discover import availability, history_present
 from .saved_views import DISCOVER, saved
 from .user_preferences import normalize, preferences
@@ -341,7 +342,11 @@ def refresh():
             row["apple_fallback"] = artist_art[artist].get(normalize(row.get("album")), "")
         if not rows and previous.get("revision") == cfg.get("revision") and failures:
             retained += 1
-            continue
+            if not history:
+                continue
+            # A catalog outage should not prevent refreshing valid listening history.
+            rows = previous.get("rows", [])
+        updated = time.time()
         repo.put(
             "discovery_feed",
             uid,
@@ -349,7 +354,8 @@ def refresh():
                 rows=rows,
                 source=source if history else "",
                 plays=len(history),
-                updated_at=time.time(),
+                updated_at=updated,
+                stats=summarize(history, updated),
                 revision=cfg.get("revision"),
             ),
         )
