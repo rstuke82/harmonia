@@ -135,11 +135,49 @@ def compare(plex, lidarr):
     }
 
 
+def merge_duplicates(rows, cfg):
+    """Keep the strongest finding for each set of mapped files."""
+    from .file_tools import mapped
+    from .track_bridge import path
+
+    weights = {
+        "Possible duplicate files": 1,
+        "Possible alternate copies": 2,
+        "Identical files": 3,
+        "Hard-linked paths": 4,
+    }
+    merged = []
+    indexes = {}
+    for row in rows:
+        kind = row["issue"]
+        if kind not in weights or not row.get("files"):
+            merged.append(row)
+            continue
+        key = frozenset(
+            path((mapped(f, config=cfg) if kind == "Possible duplicate files" else "") or f)
+            for f in row["files"]
+        )
+        if key not in indexes:
+            indexes[key] = len(merged)
+            merged.append(row)
+            continue
+        i = indexes[key]
+        old = merged[i]
+        best = row if weights[kind] > weights[old["issue"]] else old
+        merged[i] = {
+            **best,
+            "plex_url": best.get("plex_url") or old.get("plex_url") or row.get("plex_url"),
+        }
+    return merged
+
+
 def issues(ctx, plex, identities=None):
     """Inventory evidence only: multiple recordings/files are candidates, not proven copies."""
     from collections import defaultdict
     from .track_bridge import path
     from .file_tools import mapped, settings, plex_url
+
+    from .file_audit import silent_placeholder, version_key
 
     cfg = settings()
     result = []
@@ -260,8 +298,8 @@ def issues(ctx, plex, identities=None):
                 "Imported in Lidarr; no unique playable Plex association was found.",
                 [file],
             )
-        if t.get("recording_id"):
-            recordings[(t.get("album_id"), t["recording_id"])].append(t)
+        if t.get("recording_id") and not silent_placeholder(file, t):
+            recordings[(t.get("album_id"), t["recording_id"], version_key(file, t))].append(t)
     for ts in recordings.values():
         files = sorted({t.get("lidarr_file", t.get("file", "")) for t in ts})
         if len(files) > 1:
@@ -585,8 +623,7 @@ def _build_library(*, linking=False):
         else decorate(
             [
                 identities.finding(e)
-                for e in issues(ctx, plex, identities)
-                + audit.pop("issues")
+                for e in merge_duplicates(issues(ctx, plex, identities) + audit.pop("issues"), cfg)
                 + edition_findings(lidarr, root_repository())
             ],
             root_repository(),

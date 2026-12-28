@@ -51,7 +51,7 @@ def silent_placeholder(path, tags):
 
 
 VERSION = re.compile(
-    r"\b(?:taylor['’]?s version|re[ -]?record(?:ed|ing)|live|acoustic|instrumental|demo|remix|radio edit|unplugged|remaster(?:ed)?|deluxe|expanded edition)\b",
+    r"\b(?:taylor['’]?s version|re[ -]?record(?:ed|ing)|live|acoustic|instrumental|demo|reprise|remix|radio edit|unplugged|remaster(?:ed)?|deluxe|expanded edition)\b",
     re.I,
 )
 
@@ -59,9 +59,14 @@ VERSION = re.compile(
 def version_key(path, tags):
     file = Path(path)
     labels = (tags.get("title"), tags.get("album"), file.stem, file.parent.name)
+    mixes = set()
+    for label in (tags.get("title"), file.stem):
+        for mix in re.findall(r"[\[(]([^\])]*\bremix)\s*[\])]", str(label or ""), re.I):
+            mixes.add(re.sub(r"[\W_]+", "", mix.casefold()))
     return tuple(
         sorted(
-            {
+            mixes
+            | {
                 re.sub(r"['’ -]", "", m.casefold())
                 for label in labels
                 for m in VERSION.findall(str(label or ""))
