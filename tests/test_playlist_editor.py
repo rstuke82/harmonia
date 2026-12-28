@@ -73,7 +73,10 @@ class Beta10(unittest.TestCase):
             validate(self.repo, "k", previous[:4], {"expected_track_count": 5}, previous)
 
     def test_upgrade_rules_and_naming(self):
-        self.assertTrue(upgrade_reason({"codec": "MP3", "bitrate": 320000}))
+        for codec in ("MP3", "AAC", "FLAC", "ALAC", "Opus", "WAV"):
+            for rate in (None, "unknown", 0, -1, 256000, 320000):
+                self.assertFalse(upgrade_reason({"codec": codec, "bitrate": rate}))
+            self.assertTrue(upgrade_reason({"codec": codec, "bitrate": 255999}))
         self.assertFalse(upgrade_reason({"codec": "AAC", "bitrate": 256000}))
         self.assertFalse(upgrade_reason({"codec": "ALAC", "bitrate": 800000}))
         self.assertTrue(upgrade_reason({"codec": "AAC", "bitrate": 192000}))
@@ -103,7 +106,7 @@ class Beta10(unittest.TestCase):
                 "recording_id": "mbid",
                 "codec": "MP3",
                 "format": "MP3",
-                "bitrate": 320000,
+                "bitrate": 192000,
             },
         ):
             first = inspect(cfg, inv, {}, None)

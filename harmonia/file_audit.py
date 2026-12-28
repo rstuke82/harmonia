@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import stat
 import time
 from collections import defaultdict
@@ -25,16 +26,48 @@ def stable_track_id(track, tags=None):
 
 def upgrade_reason(tags):
     codec = str(tags.get("codec") or tags.get("format") or "").upper()
-    bitrate = int(tags.get("bitrate") or 0)
-    if codec in ("FLAC", "ALAC"):
+    try:
+        bitrate = int(tags.get("bitrate") or 0)
+    except (ValueError, TypeError, OverflowError):
         return ""
-    if codec == "AAC" and bitrate >= 240000:
-        return ""
-    if codec == "MP3":
-        return "MP3 is eligible for a lossless or iTunes Match quality upgrade."
-    if codec == "AAC":
-        return f"AAC bitrate is {round(bitrate / 1000) if bitrate else 'unknown'} kbps; a higher-quality replacement may be available."
-    return f"{codec or 'Unknown codec'} is not FLAC, ALAC, or approximately 256 kbps AAC."
+    if 0 < bitrate < 256000:
+        return f"{codec or 'Audio'} bitrate is {bitrate / 1000:g} kbps, below 256 kbps."
+    return ""
+
+
+def silent_placeholder(path, tags):
+    title = str(tags.get("title") or "").strip()
+    if not title or title == Path(path).stem:
+        title = re.sub(r"^\s*(?:\d+[-. _]+)+", "", Path(path).stem)
+    words = re.sub(r"[\W_]+", " ", title.casefold()).strip()
+    return words in {
+        "silence",
+        "silent track",
+        "silent",
+        "silence track",
+        "blank track",
+        "silent interlude",
+    }
+
+
+VERSION = re.compile(
+    r"\b(?:taylor['’]?s version|re[ -]?record(?:ed|ing)|live|acoustic|instrumental|demo|remix|radio edit|unplugged|remaster(?:ed)?|deluxe|expanded edition)\b",
+    re.I,
+)
+
+
+def version_key(path, tags):
+    file = Path(path)
+    labels = (tags.get("title"), tags.get("album"), file.stem, file.parent.name)
+    return tuple(
+        sorted(
+            {
+                re.sub(r"['’ -]", "", m.casefold())
+                for label in labels
+                for m in VERSION.findall(str(label or ""))
+            }
+        )
+    )
 
 
 def match_review_reason(tags):
@@ -392,6 +425,10 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
     for old in previous.get("issues", []):
         if old.get("issue") not in ("Upgrade candidate", "iTunes Match review"):
             continue
+        if old.get("issue") == "Upgrade candidate" and not upgrade_reason(
+            old.get("evidence") or {}
+        ):
+            continue
         stable = str(old.get("evidence", {}).get("stable_track_id") or "")
         if stable and stable not in present_ids and stable not in upgrade_ids:
             label = (
@@ -424,15 +461,18 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
     by_recording = defaultdict(list)
     by_size = defaultdict(list)
     for path, entry in files.items():
+        key = album_key(path)
+        if silent_placeholder(path, entry.get("tags", {})):
+            continue
         if entry["size"] > 0:
-            by_size[(album_key(path), entry["size"])].append(path)
+            by_size[(key, entry["size"])].append(path)
         ts = expected.get(path, [])
         tags = entry.get("tags", {})
         rid = next(
             (t.get("recording_id") for t in ts if t.get("recording_id")), tags.get("recording_id")
         )
         if rid:
-            by_recording[(album_key(path), rid)].append(path)
+            by_recording[(key, rid, version_key(path, tags))].append(path)
     for paths in by_recording.values():
         if len(paths) > 1:
             add(
@@ -482,6 +522,7 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
                 and len({album_key(p) for p in row["files"] if p in files}) == 1
                 and all(
                     p in files
+                    and not silent_placeholder(p, files[p].get("tags", {}))
                     and files[p]["signature"]
                     == row.get("evidence", {}).get("signatures", {}).get(p)
                     for p in row["files"]
@@ -529,6 +570,7 @@ def verify_candidates(cfg, lidarr, previous):
         if (
             identity.get("album_key")
             and identity.get("identity_status") != "review"
+            and not silent_placeholder(path, entry.get("tags", {}))
             and entry.get("size", 0) > 0
         ):
             groups[(identity["album_key"], entry["size"])].append(path)
@@ -537,8 +579,17 @@ def verify_candidates(cfg, lidarr, previous):
     findings = [
         r
         for r in previous.get("issues", [])
-        if r.get("issue") not in ("Identical files", "Hard-linked paths")
-        or not paths.intersection(r.get("files", []))
+        if r.get("issue")
+        not in ("Identical files", "Hard-linked paths", "Possible alternate copies")
+        or (
+            not any(
+                silent_placeholder(p, files.get(p, {}).get("tags", {})) for p in r.get("files", [])
+            )
+            and (
+                r.get("issue") == "Possible alternate copies"
+                or not paths.intersection(r.get("files", []))
+            )
+        )
     ]
     invalid = set()
     verified = 0

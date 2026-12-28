@@ -166,3 +166,45 @@ class Audit(unittest.TestCase):
         repo.reviews[old["issue_id"]] = {"intentional": True}
         self.assertTrue(decorate([row], repo)[0]["intentional"])
         self.assertFalse(decorate([{**row, "evidence": {"sha256": "new"}}], repo)[0]["intentional"])
+
+    def test_versions_and_silence_in_mixed_groups(self):
+        from harmonia.file_audit import silent_placeholder, verify_candidates
+
+        for name in ("[silence]", "(SILENCE)", "Silent Track"):
+            self.assertTrue(silent_placeholder("song.flac", {"title": name}))
+        self.assertTrue(silent_placeholder("08 - [Silence].flac", {}))
+        self.assertTrue(silent_placeholder("08 - [Silence].flac", {"title": "08 - [Silence]"}))
+        self.assertFalse(silent_placeholder("song.flac", {"title": "The Sound of Silence"}))
+        for name in ("one.flac", "two.flac", "quiet.flac", "Bad Blood (Taylor’s Version).m4a"):
+            (self.root / name).write_bytes(b"version" if name.endswith("m4a") else b"song")
+        with patch(
+            "harmonia.local_library.read_tags",
+            side_effect=lambda p: dict(
+                title="[silence]" if p.name == "quiet.flac" else "Bad Blood",
+                artist="Artist",
+                album="Album",
+                album_id="album",
+                recording_id="rec",
+            ),
+        ):
+            result = self.scan(verify=True)
+        for scan in (result, verify_candidates(self.cfg, self.inv, result)):
+            for kind in ("Possible alternate copies", "Identical files"):
+                groups = [
+                    {Path(f).name for f in r["files"]} for r in scan["issues"] if r["issue"] == kind
+                ]
+                self.assertEqual(groups, [{"one.flac", "two.flac"}])
+
+    def test_quality_rescan_clears_old_high_rate(self):
+        path = self.root / "one.flac"
+        path.write_bytes(b"music")
+        with patch(
+            "harmonia.local_library.read_tags",
+            return_value=dict(codec="FLAC", bitrate=128000, bits_per_sample=24),
+        ):
+            first = self.scan()
+        self.assertIn("Upgrade candidate", self.kinds(first))
+        first["files"][str(path)]["tags"]["bitrate"] = 256000
+        second = self.scan(first)
+        self.assertNotIn("Upgrade candidate", self.kinds(second))
+        self.assertIn("24-bit FLAC", self.kinds(second))
