@@ -1,5 +1,16 @@
 # To do
 
+## Build 120 completed
+
+- [x] When an album lookup returns no results, retry without explicit guest credits (feat., ft., featuring) in the album title. Test Hirie — Sun and Shine (feat. Eric Rachmany) - Single → Sun and Shine. Preserve original metadata and version labels, and handle service errors separately.
+- [x] Improve Recommended for you. Expand the listening pool from 6 to 30 artists, balancing recent listens with longer-term favorites. Show six different artists first whenever possible and cap the entire section at two albums per artist, including Show more. Backfill from additional artists after filtering and rotate recommendations daily. Preserve official-album-only, ownership, Various Artists and per-user Blocklist exclusions. Test the Green Day example and limited eligible results.
+- [x] Add a Refresh Recommendations button directly to Discover with progress and completion feedback. Respect existing refresh permissions.
+- [x] After Lidarr imports, recheck affected LOST tracks once Plex sees playable files. Include stale automatic mappings only visible in playlist health, even when the Plex scan fingerprint is unchanged. Batch retries, protect manual/legacy and queued choices, and mark each confidently recovered playlist Ready to Sync without writing to Plex. Test delayed Plex indexing and multiple playlists.
+- [x] Investigate Replay 2015 track 16, Skillet – Comatose (3:50). Playlist shows LOST while Fix Match returns an automatic suggestion for the original album at 100%. Recheck stale mappings using current inventory, distinguish recoverable matches from unresolved losses, and verify recovery on sync. Protect manual choices and exclude the 4:54 iTunes Session version.
+- [x] Share silence and version filtering across Lidarr inventory and local file duplicate checks. Recognize reprises and named remixes. Test Grease tracks 01/24 (reprise), 28 Bloodhound Gang [silence] paths, and Rick Astley’s Together Forever tracks 03/19 (Love’s Leap remix). Merge overlapping warnings for the same files. Preserve genuine duplicates, verified hashes and hard links.
+
+- [x] Retry temporary MusicBrainz 503 responses with backoff, remove redundant artist prefixes and try song searches after empty album results. Distinguish lookup failures from empty searches.
+
 ## Build 118 completed
 
 - [x] Add a filterable 24-bit FLAC finding under Issues → Quality. Use the file's decoded stream metadata (bits_per_sample), independent of filenames and Lidarr labels. Refresh older cached scans missing bit depth. Group affected tracks by album, show file paths, and clear resolved findings after rescanning. Leave 16-bit and unknown-depth files unflagged. Report only, without changing files or triggering downloads.
@@ -23,6 +34,8 @@
 - [x] Add a personal listening trends and statistics dashboard.
 
 ## Deployment checks and other work
+
+- [ ] Verify Build 120 on Replay 2015, Discover, album search and duplicate examples after fresh scans.
 
 - [ ] Verify Build 119 listening trends after Refresh Discover and review the 1989 editions, silence and quality findings after Scan Files.
 

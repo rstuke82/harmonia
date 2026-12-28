@@ -174,7 +174,14 @@ Open **Discover → My listening trends** after **Refresh Discover**. Choose 7, 
 
 Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 256 kbps for any audio format. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
 
+**Refresh Recommendations** on Discover runs the administrator’s existing Refresh Discover job. Recommended for you rotates daily when refreshed and shows at most two albums per artist. It considers up to 30 listening-history artists, subject to the shared lookup budget, and shows distinct artists first.
+
+After confirmed Lidarr imports and Plex inventory updates, Harmonia checks for missing tracks and stale automatic mappings. Confident recoveries mark playlists **Ready to Sync**. Sync Now or the next scheduled sync applies changes to Plex. Members use their own Plex inventory. Run Scan Files to update older duplicate findings for reprises, remixes and silence placeholders.
+
 ### Album requests
+
+Empty MusicBrainz album searches can retry without guest credits or a repeated artist prefix, then search by song. Temporary HTTP 503 failures use the configured retry count with increasing delays. Closing the dialog cancels retries.
+
 
 Configure Lidarr in Settings with its URL, API key, and request defaults. Test the connection and select the appropriate root folder and profiles.
 

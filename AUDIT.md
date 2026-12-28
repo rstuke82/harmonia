@@ -1,6 +1,11 @@
-# Audit status — build 1.0.0.119
+# Audit status — build 1.0.0.120
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 120
+
+- Recovery uses the listener's playable inventory, saved source and existing automatic-match protections. Pending decisions and legacy or manual choices remain protected. Recovery itself makes no Plex writes.
+- Preserve verified duplicate evidence. Reuse the administrator schedule action for Discover. Bound interactive retries by the configured count.
 
 ## Build 119
 

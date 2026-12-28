@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.120 · Beta — 2026-12-28
+
+- Recheck LOST automatic mappings after Plex confirms imports and on inventory changes. Mark recovered playlists Ready to Sync.
+- Share duplicate filters for reprises, named remixes and silence, and consolidate warnings for the same paths.
+- Rotate recommendations from recent and frequent listeners’ favorites, cap albums per artist and add Refresh Recommendations.
+- Retry temporary MusicBrainz errors and simplify empty album searches before trying the song.
+
 ## 1.0.0.119 · Beta — 2026-12-28
 
 - Add My listening trends to Discover with 7-, 30- and 90-day personal summaries from mapped Tracearr or Plex history.
