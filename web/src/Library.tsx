@@ -1,6 +1,6 @@
 import ArtworkImage from './ArtworkImage';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getAccount } from './Auth';
+import { getAccount, useAccount } from './Auth';
 import { request, readGeneration, savedPath } from './api';
 import { albumOrigin, albumReturnLabel, returnFromAlbum } from './Navigation';
 import ErrorNotice from './ErrorNotice';
@@ -233,7 +233,7 @@ export default function Library({
 }) {
   const cache = cacheFor(),
     saved = cache.ui || {};
-  const account = getAccount(),
+  const account = useAccount(),
     admin = !!account?.admin,
     canIssues = admin || !!account?.can_library_issues,
     lidarrEnabled = account?.lidarr_enabled !== false;
@@ -1145,6 +1145,11 @@ export default function Library({
           <header className="library-page-heading">
             <div>
               <h1>Music Library</h1>
+              {canIssues && (
+                <button type="button" className="text-button" onClick={openIssues}>
+                  Library diagnostics →
+                </button>
+              )}
               <p>
                 {data
                   ? `${data.total_artists ?? data.artists.length} artists · ${data.release_count ?? data.rows?.length ?? 0} releases in ${lidarrEnabled ? 'Lidarr' : 'Plex'}`
@@ -1152,11 +1157,6 @@ export default function Library({
               </p>
             </div>
             <div className="actions">
-              {canIssues && (
-                <a className="button-link" href="#issues">
-                  Library diagnostics
-                </a>
-              )}
               <button
                 className="icon-button"
                 disabled={refreshing || working}
