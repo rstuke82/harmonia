@@ -48,7 +48,7 @@ export default function LibraryInitialization() {
       <p>
         {active
           ? 'Your first Plex scan is running in the background. Albums will appear as saved library data becomes ready.'
-          : 'Open the scan in Jobs for its error details. You can retry the Plex Library Scan from Settings → Tasks.'}
+          : 'Open the scan in Jobs for its error details. You can retry the Plex Library Scan from Settings → Jobs & Cache.'}
       </p>
       {active && job.progress && <p className="muted">{job.progress}</p>}
       <a href={`#activity/${job.id}`}>View library scan</a>

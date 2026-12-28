@@ -63,7 +63,7 @@ def migrate(store):
                 )
             if active and not chosen:
                 notes.append(
-                    f"{action.title()} had scoped schedules; the consolidated task is disabled. Choose a frequency in Tasks."
+                    f"{action.title()} had scoped schedules; the consolidated task is disabled. Choose a frequency in Jobs & Cache."
                 )
             if len(active) > 1:
                 notes.append(

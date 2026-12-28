@@ -50,7 +50,7 @@ export default function AvailabilitySettings({ service }: { service: 'plex' | 'l
       <h2>{service === 'plex' ? 'Plex inventory' : 'Lidarr inventory'}</h2>
       <p>
         {service === 'plex'
-          ? 'Keep a persistent inventory of the configured Plex music library. Scanning updates availability only; playlist matching runs during an explicit sync or health check.'
+          ? 'Keep a persistent inventory of the configured Plex music library. Changed Plex inventories trigger a missing track recheck. Plex playlists update on sync.'
           : 'Keep a persistent inventory of all Lidarr artists and albums, including additions made outside Harmonia. Scanning does not request downloads.'}
       </p>
       {error && <ErrorNotice error={error} />}
@@ -90,7 +90,7 @@ export default function AvailabilitySettings({ service }: { service: 'plex' | 'l
             ? 'No completed inventory scan yet.'
             : 'Loading inventory status…'}
       </p>
-      <a href="#settings/tasks">Manage schedules, run scans, and view results in Tasks →</a>
+      <a href="#settings/tasks">Manage schedules, run scans, and view results in Jobs &amp; Cache →</a>
     </section>
   );
 }

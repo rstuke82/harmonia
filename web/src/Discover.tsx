@@ -396,7 +396,7 @@ export default function Discover({
         {!data?.lastfm_disabled && data?.refresh_required && (
           <p className="muted">
             Saved Last.fm data is not available for this feed yet.{' '}
-            {user?.admin && <a href="#settings/tasks">Run Refresh Last.fm in Scheduled Jobs.</a>}
+            {user?.admin && <a href="#settings/tasks">Run Refresh Last.fm in Jobs &amp; Cache.</a>}
           </p>
         )}
         {error && <ErrorNotice error={error} />}

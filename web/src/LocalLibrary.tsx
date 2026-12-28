@@ -106,7 +106,7 @@ export function LocalLibrarySettings() {
           </div>
           <p>
             <a href="#settings/musicbrainz">MusicBrainz release preferences →</a> ·{' '}
-            <a href="#settings/tasks">Schedule scans in Jobs →</a>
+            <a href="#settings/tasks">Schedule scans in Jobs &amp; Cache →</a>
           </p>
         </fieldset>
       )}

@@ -122,7 +122,7 @@ export function About({ jobs }: { jobs: Job[] }) {
         <a href="https://github.com/rstuke82/harmonia/releases" target="_blank" rel="noreferrer">
           Release notes ↗
         </a>{' '}
-        · <a href="#settings/tasks">View tasks</a>
+        · <a href="#settings/tasks">View Jobs &amp; Cache</a>
       </p>
     </section>
   );

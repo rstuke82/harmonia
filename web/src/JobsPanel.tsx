@@ -200,7 +200,7 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
             </p>
           )}
           <div className="startup-settings">
-            <h3>Startup tasks</h3>
+            <h3>Startup jobs</h3>
             <label>
               Prepare saved pages
               <select
