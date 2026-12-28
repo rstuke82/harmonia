@@ -169,10 +169,12 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
                     </td>
                     <td>
                       {t.last_job ? (
-                        <a href={'#activity/' + t.last_job.id}>
-                          <When value={t.last_job.finished_at} />
-                          {t.duration != null && <small>Ran for {secondsLabel(t.duration)}</small>}
-                        </a>
+                        <>
+                          <a href={'#activity/' + t.last_job.id}>
+                            <When value={t.last_job.finished_at} />
+                          </a>
+                          {t.duration != null && <small className="muted">Ran for {secondsLabel(t.duration)}</small>}
+                        </>
                       ) : (
                         <span>Never</span>
                       )}
