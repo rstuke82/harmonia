@@ -375,6 +375,10 @@ def _execute(payload, defer_reconcile=False, defer_publication=False):
         queue_pending(repo)
         invalidate()
     reconciliation = {} if defer_reconcile or (recheck and not found) else reconcile()
+    if found and not defer_reconcile:
+        from .missing_recheck import queue_import
+
+        queue_import(repo)
     status = "completed" if found else "awaiting_plex"
     record = repo.load_one("lidarr_requests", album_id, {})
     attempts = int(record.get("plex_check_attempts") or 0) + 1 if recheck else 0
@@ -528,6 +532,10 @@ def execute_batch(payload):
         from .inventory import reconcile
 
         reconcile()
+        if any(r.get("result", {}).get("plex_tracks") for r in results):
+            from .missing_recheck import queue_import
+
+            queue_import(repo)
     completed = max(int(item.get("generation") or 0) for item in pending)
     with repo.connect() as db:
         db.execute("BEGIN IMMEDIATE")

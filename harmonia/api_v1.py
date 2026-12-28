@@ -473,6 +473,10 @@ def execute_lidarr_webhook(payload):
                 from .inventory import reconcile
 
                 reconcile()
+                if any(r.get("result", {}).get("plex_tracks") for r in albums):
+                    from .missing_recheck import queue_import
+
+                    queue_import(repo)
         with repo.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(

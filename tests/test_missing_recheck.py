@@ -201,3 +201,40 @@ class RecheckTests(unittest.TestCase):
         self.assertEqual(
             diag["findings"], {"Broken track association": 1, "Broken album association": 1}
         )
+
+    def test_replay_lost_after_import(self):
+        track = dict(title="Comatose", artist="Skillet", album="Comatose", duration=230)
+        key = "Comatose|Skillet"
+        self.cfg.missing = {}
+        self.cfg.source_snapshots = {}
+        self.cfg.health = {}
+        for i in range(3):
+            playlist = f"spotify:{i}"
+            self.cfg.mapping[playlist] = {key: "old"}
+            Syncer(self.cfg)._set_match_provenance(
+                playlist, key, "manual" if i == 2 else "automatic"
+            )
+            if i == 0:
+                self.cfg.health[playlist] = {"source_preview": [track]}
+            else:
+                self.cfg.source_snapshots[playlist] = [track]
+        self.plex = [dict(track, album="iTunes Session", duration=294, plex_id="live")]
+        self.assertEqual(self.run_job()["matched"], 0)
+        self.plex.append(dict(track, plex_id="new"))
+        for name in ["mapping", "match_metadata"]:
+            self.repo.save({name: getattr(self.cfg, name)})
+        scan = dict(identity="plex", checked_at=time.time(), rows=self.plex)
+        state_put(self.repo, "inventory", "plex", scan)
+        retry.queue_import(self.repo)
+        with self.repo.connect() as db:
+            self.assertEqual(
+                db.execute("select count(*) from jobs where action='recheck_missing'").fetchone()[
+                    0
+                ],
+                1,
+            )
+        self.assertEqual(self.run_job()["affected_playlists"], 2)
+        self.assertEqual(self.cfg.mapping["spotify:0"][key], "new")
+        self.assertEqual(self.cfg.mapping["spotify:2"][key], "old")
+        self.assertTrue(self.cfg.config["playlists"][0]["ready_to_sync"])
+        self.assertEqual(self.run_job()["matched"], 0)

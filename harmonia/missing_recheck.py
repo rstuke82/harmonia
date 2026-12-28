@@ -10,13 +10,40 @@ from .sync_engine import Syncer
 from .track_bridge import PENDING_INVENTORY, scoped
 
 
-def queue_scan(repo, scan):
+def stale_mappings(mapping, metadata, playable):
+    return {
+        key: {
+            search: str(pid)
+            for search, pid in saved.items()
+            if pid
+            and str(pid) not in playable
+            and (metadata.get(key, {}).get(search) or {}).get("provenance") == "automatic"
+        }
+        for key, saved in mapping.items()
+        if saved
+    }
+
+
+def queue_import(repo):
+    """One account-local pass per confirmed import batch, even for a reused Plex ID."""
+    scan = repo.load_one("inventory", "plex", {})
+    if scan.get("checked_at") and scan.get("identity"):
+        queue_scan(repo, scan, imported=True)
+
+
+def queue_scan(repo, scan, imported=False):
     from .accounts import actor
 
     user = actor() or {}
     if not user.get("admin") and user.get("can_playlists", True) is False:
         return
-    if not any(repo.load("missing").values()):
+    stale = stale_mappings(
+        repo.load("mapping"),
+        repo.load("match_metadata"),
+        {str(t.get("plex_id")) for t in scan["rows"]},
+    )
+    stale = {k: v for k, v in stale.items() if v}
+    if not stale and not any(repo.load("missing").values()):
         return
     # Ignore scan time, artwork changes and provider ordering.
     fields = (
@@ -32,12 +59,14 @@ def queue_scan(repo, scan):
     )
     digest = hashlib.sha256()
     digest.update(scan["identity"].encode())
+    digest.update(json.dumps(stale, sort_keys=True).encode())
     for row in sorted(scan["rows"], key=lambda t: str(t.get("plex_id"))):
         digest.update(json.dumps([row.get(f) for f in fields], sort_keys=True).encode())
     fingerprint = digest.hexdigest()
-    if repo.load_one("missing_scan", "completed", None) != fingerprint:
+    if imported or repo.load_one("missing_scan", "completed", None) != fingerprint:
         jobs.Store(repo).enqueue(
-            "recheck_missing", {"scan": fingerprint, "trigger_label": "Plex scan"}
+            "recheck_missing",
+            {"scan": fingerprint, "trigger_label": "Lidarr import" if imported else "Plex scan"},
         )
 
 
@@ -53,6 +82,7 @@ def signature(t):
                 "duration",
                 "recording_id",
                 "source_id",
+                "status",
             )
         },
         sort_keys=True,
@@ -74,7 +104,14 @@ def protected(syncer, key, track, search, drafts, blocked):
     return ""
 
 
-def groups(config, payload):
+def groups(config, payload, playable=None):
+    from .playlist_overlays import apply as overlay
+
+    stale = (
+        stale_mappings(config.mapping, config.match_metadata, playable)
+        if playable is not None
+        else {}
+    )
     syncer = Syncer(config)
     drafts = {
         (d["playlist_key"], d["search_key"])
@@ -92,6 +129,21 @@ def groups(config, payload):
                 continue
             search = f"{track['title']}|{track['artist']}"
             by_search.setdefault(search, []).append(track)
+        if stale.get(key):
+            snapshot = getattr(config, "source_snapshots", {}).get(key)
+            if snapshot is None:
+                snapshot = getattr(config, "health", {}).get(key, {}).get("source_preview", [])
+            for track in overlay(config.repository, key, snapshot):
+                search = f"{track['title']}|{track['artist']}"
+                if search not in stale[key] or (
+                    search in by_search and not by_search[search][0].get("_stale")
+                ):
+                    continue
+                if "title" in payload and not syncer._same_missing_identity(track, payload):
+                    continue
+                by_search.setdefault(search, []).append(
+                    dict(track, status="lost", previous_provenance="automatic", _stale=True)
+                )
         for search, tracks in by_search.items():
             reason = next(
                 filter(None, (protected(syncer, key, t, search, drafts, blocked) for t in tracks)),
@@ -102,6 +154,9 @@ def groups(config, payload):
 
 @scoped
 def evaluate(self, source_tracks, mapping_key, plex_library, **kwargs):
+    from .sync_recovery import choose
+
+    lookup = {str(t["plex_id"]): t for t in plex_library}
     decisions = {}
     for i, track in enumerate(source_tracks):
         if i % 5 == 0:
@@ -113,7 +168,11 @@ def evaluate(self, source_tracks, mapping_key, plex_library, **kwargs):
         trace = []
         token = Matcher.rejection_trace.set(trace)
         try:
-            pid = Matcher.match_track(track, plex_library, {})
+            pid = (
+                choose(track, track, plex_library, lookup)
+                if track.get("status") == "lost"
+                else Matcher.match_track(track, plex_library, {})
+            )
         finally:
             Matcher.rejection_trace.reset(token)
         decisions[signature(track)] = (
@@ -129,7 +188,7 @@ def apply(config, payload, decisions, lookup):
     affected = set()
     resolved = checked = 0
     matched_keys = {}
-    for playlist, key, search, tracks, reason in groups(config, payload):
+    for playlist, key, search, tracks, reason in groups(config, payload, lookup):
         results = [decisions.get(signature(t)) for t in tracks]
         if not reason and not all(results):
             continue
@@ -155,7 +214,7 @@ def apply(config, payload, decisions, lookup):
         matched_keys.setdefault(key, set()).add(search)
     for key, keys in matched_keys.items():
         config.missing[key] = [
-            t for t in config.missing[key] if f"{t['title']}|{t['artist']}" not in keys
+            t for t in config.missing.get(key, []) if f"{t['title']}|{t['artist']}" not in keys
         ]
         if not config.missing[key]:
             config.missing.pop(key)
@@ -181,7 +240,7 @@ def execute(payload):
     library = playable_tracks()
     tracks = {
         signature(t): {k: v for k, v in t.items() if k not in ("recheck_reason", "rechecked_at")}
-        for _, _, _, items, reason in groups(config, payload)
+        for _, _, _, items, reason in groups(config, payload, {str(t["plex_id"]) for t in library})
         if not reason
         for t in items
     }
