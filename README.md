@@ -127,7 +127,11 @@ Open Playlists and add a public Spotify or Apple Music playlist URL, or choose C
 
 In Apple Music on Mac, select a playlist and choose **File → Library → Export Playlist → Text**. In Harmonia choose **Add Playlist → Create from Text → Import Apple Music text export**. Review the count and select **Save & Sync**. Harmonia reads English Name, Artist, Album and optional Time columns locally, preserving order and repeated rows. The limit is 10,000 tracks and 16 MB. Use **Edit Track List** to refresh a snapshot later.
 
-For a personal Apple Music playlist already registered in Harmonia, open it and choose **Use Apple Music Export** to keep its Plex ID. Harmonia checks the visible titles and artists in order on each sync. A mismatch or shorter replacement export pauses the update. Changes beyond Apple's public preview require a fresh export. A public response of exactly 300 tracks without an attached export also pauses the update because Apple can report 300 even for larger playlists.
+Blocklisted artists and albums are excluded from Missing, rechecks and matching. Run a health check to refresh stored counts after changing a blocklist. Saved matches and source tracks remain available if you unblock them.
+
+Select an album in a request dialog to check Lidarr. The check reuses positive inventory results for up to 15 minutes. **Refresh status** checks Lidarr directly. Downloaded albums link to Library for Plex investigation. Administrators can search incomplete albums and explicitly monitor an unmonitored album before searching. Member requests retain the existing approval rules.
+
+For a personal Apple Music playlist already registered in Harmonia, open it and choose **Use Apple Music Export** to keep its Plex ID. Harmonia checks the visible titles and artists in order on each sync. A mismatch or shorter replacement export pauses the update. Changes beyond Apple's public preview require a fresh export. The first sync after attaching an export only extends an ordered playlist. If the existing order conflicts, review the playlist before retrying. A public response of exactly 300 tracks without an attached export also pauses the update because Apple can report 300 even for larger playlists.
 
 Harmonia matches source tracks to available Plex music. Missing or ambiguous tracks remain available for review. Choose a candidate to queue a manual match, then apply your match changes and sync. Tracks that cannot be matched are not replaced with arbitrary music.
 
@@ -176,7 +180,7 @@ In **Settings → Shared Playlist Sources**, search by name or URL, filter by pr
 
 Open **Discover → My listening trends** after **Refresh Discover**. Choose 7, 30 or 90 days for play totals, active days, daily plays and the top five artists, albums and tracks. Each day covers 24 hours counting back from the refresh. Totals include only dated plays in the retrieved sample (up to 2,500 sessions per service across accounts). Tracearr takes priority over Plex for each listener. Harmonia saves summaries with the listener’s feed and keeps individual play timestamps in memory only.
 
-Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 256 kbps for any audio format. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
+Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 250.88 kbps for any audio format (256 kbps with 2% tolerance). Silence placeholders are excluded from bitrate upgrades. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
 
 **Refresh Recommendations** on Discover runs the administrator’s existing Refresh Discover job. Recommended for you rotates daily when refreshed and shows at most two albums per artist. It considers up to 30 listening-history artists, subject to the shared lookup budget, and shows distinct artists first.
 

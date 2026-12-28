@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0.121 · In development
+## 1.0.0.121 · Beta
+
+- Show Lidarr availability before album requests, with an explicit retry when status is unknown.
+- Apply artist and album blocks across playlist matching, missing results and request checks.
+- Skip silence placeholders for upgrades and allow 2% variation below 256 kbps.
 
 - Import Apple Music text exports into new text playlists or supplement an existing personal Apple Music playlist after checking its visible tracks.
 - Pause potentially truncated Apple Music reads and preserve retained Plex entries during partial creation and ordered gap repair.

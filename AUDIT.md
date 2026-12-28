@@ -1,4 +1,4 @@
-# Audit status — build 1.0.0.120
+# Audit status — build 1.0.0.121
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
 

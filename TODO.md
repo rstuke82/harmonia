@@ -1,5 +1,10 @@
 # To do
 
+## After Build 121
+
+- Build 122 · Add account-specific CSV and PlayTally listening history, deduplication, conservative matching, filtering and reviewed album requests. Retire Last.fm integration while retaining imported source labels.
+- Build 123 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+
 ## Build 120 completed
 
 - [x] When an album lookup returns no results, retry without explicit guest credits (feat., ft., featuring) in the album title. Test Hirie — Sun and Shine (feat. Eric Rachmany) - Single → Sun and Shine. Preserve original metadata and version labels, and handle service errors separately.
