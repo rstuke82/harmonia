@@ -125,6 +125,10 @@ Open **Review changes** on the playlist when a replacement source changes its tr
 
 Open Playlists and add a public Spotify or Apple Music playlist URL, or choose Create from Text. Review the destination name and sync settings, then follow the background job in Jobs.
 
+In Apple Music on Mac, select a playlist and choose **File → Library → Export Playlist → Text**. In Harmonia choose **Add Playlist → Create from Text → Import Apple Music text export**. Review the count and select **Save & Sync**. Harmonia reads English Name, Artist, Album and optional Time columns locally, preserving order and repeated rows. The limit is 10,000 tracks and 16 MB. Use **Edit Track List** to refresh a snapshot later.
+
+For a personal Apple Music playlist already registered in Harmonia, open it and choose **Use Apple Music Export** to keep its Plex ID. Harmonia checks the visible titles and artists in order on each sync. A mismatch or shorter replacement export pauses the update. Changes beyond Apple's public preview require a fresh export. A public response of exactly 300 tracks without an attached export also pauses the update because Apple can report 300 even for larger playlists.
+
 Harmonia matches source tracks to available Plex music. Missing or ambiguous tracks remain available for review. Choose a candidate to queue a manual match, then apply your match changes and sync. Tracks that cannot be matched are not replaced with arbitrary music.
 
 Each playlist can follow the server schedule, use a custom schedule, or sync manually. Review ignored tracks and blocked artists in Blocklist.

@@ -588,12 +588,25 @@ class AppleMusicAPI:
                     obj.get("schemaContent") if isinstance(obj.get("schemaContent"), dict) else obj
                 )
                 kind = str(schema.get("@type") or schema.get("type") or "").casefold()
-                if "playlist" in kind:
+                if "playlist" in kind or ("playButton" in schema and "trackCount" in schema):
                     for key in ("trackCount", "track-count", "totalTrackCount", "numTracks"):
                         value = schema.get(key)
                         if isinstance(value, int) and 0 <= value <= 10000:
                             counts.append(value)
             expected = max(counts) if counts else None
+            emit(
+                f"Apple Music public page returned {len(tracks)} tracks, reported total {expected if expected is not None else 'unknown'}"
+            )
+            if getattr(self, "export_tracks", None):
+                from .text_playlists import export_rows
+
+                tracks = export_rows(tracks, self.export_tracks, expected)
+                expected = len(tracks)
+                emit(f"Verified public rows against the saved export. Using {expected} tracks.")
+            elif len(tracks) == 300 or (expected is not None and len(tracks) < expected):
+                raise ValueError(
+                    f"Apple Music returned {len(tracks)} tracks and the public page may be incomplete. No playlist changes made. Use Create from Text with a full Apple Music export for a separate snapshot."
+                )
 
             if not tracks and expected != 0:
                 raise Exception(

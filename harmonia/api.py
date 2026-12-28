@@ -227,6 +227,9 @@ def _playlist_payload(config: Config, playlist: dict) -> dict:
         )
         if (shared or playlist.get("applied_url"))
         else playlist.get("source", ""),
+        "can_attach_export": playlist.get("source") == "applemusic"
+        and not shared
+        and not playlist.get("applied_url"),
         "source_url": effective_url,
         "review_status": review.get("decision"),
         "source_id": playlist.get("source_id", ""),
@@ -743,15 +746,18 @@ def add_playlist(request: PlaylistAddRequest):
 
                 verification = compare(matched, actual)
                 if not verification["ok"]:
-                    verification_error = describe(verification)
+                    jobs.output(describe(verification))
+                    verification_error = f"Plex verification: expected {len(matched)} occurrences, retained {len(actual)}. See the job log."
                     for detail in track_details(matched, actual, _library or []):
                         jobs.output(detail)
                 elif verification["duplicates_collapsed"]:
                     jobs.output(
                         f"⚠ Plex collapsed {verification['duplicates_collapsed']} repeated occurrences; completed with a server limitation."
                     )
-            except Exception as exc:
-                verification_error = f"Could not verify the new Plex playlist: {exc}"
+            except Exception:
+                verification_error = "Could not verify the new Plex playlist."
+            if verification_error:
+                playlist["ready_to_sync"] = True
             if not verification_error:
                 playlist["last_synced"] = datetime.now(timezone.utc).isoformat()
                 from .playlist_description import render
@@ -856,6 +862,10 @@ def playlist_health(playlist_key: str, plex_library=None):
 
         url, shared = resolve(playlist)
         source_type, source_url, source_api = _source_for_url(url)
+        if not shared:
+            from .text_playlists import apply_export
+
+            apply_export(source_api, playlist, config.repository)
         (observed_source_tracks, metadata), source_log = _health_call(
             source_api.get_playlist_tracks,
             source_url,
@@ -2657,6 +2667,7 @@ def remove_selected(request):
                         "missing",
                         "match_metadata",
                         "source_snapshots",
+                        "apple_exports",
                         "playlist_reviews",
                         "playlist_overlays",
                         "ignored_tracks",

@@ -63,7 +63,7 @@ class PlaylistWorkflow:
         plex_playlist_id = playlist_entry["plex_playlist_id"]
         playlist_name = playlist_entry["plex_playlist_name"]
 
-        from .text_playlists import TextSource
+        from .text_playlists import TextSource, apply_export
 
         api = (
             TextSource()
@@ -72,6 +72,8 @@ class PlaylistWorkflow:
             if source_type == "spotify"
             else AppleMusicAPI()
         )
+        if not playlist_entry.get("applied_url") and not playlist_entry.get("shared_id"):
+            apply_export(api, playlist_entry, self.config.repository)
 
         plex = self._get_plex()
 
@@ -555,7 +557,7 @@ class PlaylistWorkflow:
                 errors=1,
             )
 
-        from .text_playlists import TextSource
+        from .text_playlists import TextSource, apply_export
 
         api = (
             TextSource()
@@ -564,6 +566,8 @@ class PlaylistWorkflow:
             if source_type == "spotify"
             else AppleMusicAPI()
         )
+        if not playlist_entry.get("applied_url") and not playlist_entry.get("shared_id"):
+            apply_export(api, playlist_entry, self.config.repository)
         mapping_key = f"{source_type}:{playlist_id}"
 
         try:

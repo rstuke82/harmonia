@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.121 · In development
+
+- Import Apple Music text exports into new text playlists or supplement an existing personal Apple Music playlist after checking its visible tracks.
+- Pause potentially truncated Apple Music reads and preserve retained Plex entries during partial creation and ordered gap repair.
+
 ## 1.0.0.120 · Beta — 2026-12-28
 
 - Recheck LOST automatic mappings after Plex confirms imports and on inventory changes. Mark recovered playlists Ready to Sync.

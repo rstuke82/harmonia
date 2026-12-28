@@ -1289,6 +1289,11 @@ function Detail({
             )}
             {data.playlist.source_owner ? ` · ${data.playlist.source_owner}` : ''}
           </p>
+          {data.playlist.can_attach_export && (
+            <CanPlaylists>
+              <TextPlaylist sourceId={'applemusic:' + data.playlist.source_id} />
+            </CanPlaylists>
+          )}
           {data.playlist.source === 'text' && (
             <CanPlaylists>
               <TextPlaylist sourceId={data.playlist.source_id} />

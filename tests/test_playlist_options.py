@@ -91,6 +91,35 @@ class Beta4(MultiUser):
         finally:
             _context.reset(token)
 
+    def test_export_reuses_existing_destination(self):
+        from harmonia.text_playlists import execute, apply_export
+        from harmonia.apple_music_source import AppleMusicAPI
+
+        with (
+            accounts.as_user(self.a),
+            patch.object(api, "execute_job") as sync,
+            patch.object(AppleMusicAPI, "get_playlist_tracks", return_value=([], {})),
+        ):
+            c = Config()
+            row = c.add_playlist(
+                "https://music.apple.com/us/playlist/test/pl.u-oZylqrYTGD917dr",
+                "applemusic",
+                "GTA",
+                "1357140",
+            )
+            key = "applemusic:" + row["source_id"]
+            execute(
+                {"name": "GTA", "source_id": key, "tracks": [{"artist": "A", "title": "T"}] * 793}
+            )
+            c = Config()
+            self.assertEqual([p["plex_playlist_id"] for p in c.config["playlists"]], ["1357140"])
+            provider = AppleMusicAPI()
+            apply_export(provider, row, c.repository)
+            self.assertEqual(len(provider.export_tracks), 793)
+            self.assertEqual(sync.call_args.args[1]["playlist_keys"], [key])
+        with accounts.as_user(self.b):
+            self.assertIsNone(accounts.personal_repository().load_one("apple_exports", key))
+
     def test_text_registration_without_playable_tracks_survives(self):
         from harmonia.text_playlists import execute
 
