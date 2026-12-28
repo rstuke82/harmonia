@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.117 · Beta — 2026-12-28
+
+- Build personal album suggestions from mapped Tracearr sessions or Plex history. Add MusicBrainz albums, optional ListenBrainz Radio recommendations and regional Apple Music charts.
+- Refresh Discover in the background, check saved library and request status, and let listeners dismiss albums or artists.
+- Search, filter and sort shared playlist sources. Inspect the provider, URL and personal name before editing or unpublishing a source.
+
 ## 1.0.0.116 · Beta — 2026-12-27
 
 - Check Plex additions before writing and recover obsolete automatic matches after album replacements. Reuse verified replacements across playlists in the same account and sync batch.

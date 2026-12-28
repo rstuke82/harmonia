@@ -10,7 +10,7 @@ Bring your playlists into your own music library. Harmonia matches source tracks
 
 - **Playlist syncing:** Import public Spotify and Apple Music playlists, or create playlists from text. Sync manually or on a schedule.
 - **Match review:** Compare Plex candidates, including track durations, and save manual selections. Review missing tracks, manage artist aliases, and ignore tracks or block artists.
-- **Discovery:** Browse recently added albums, recent requests, and optional Last.fm recommendations and listening history.
+- **Discovery:** Find unowned albums using Tracearr or Plex history, MusicBrainz, optional ListenBrainz Radio and regional Apple Music charts. Browse recent additions and requests.
 - **Album requests:** Find releases using MusicBrainz and request albums through an optional Lidarr integration. To verify a single request, open **Requests → ⋯ → Recheck Lidarr** as an administrator. If the album is missing, choose **Re-add to Lidarr** and review the release before confirming. Rechecking alone never adds an album.
 - **Library review:** Browse saved library inventory, review availability and associations, and investigate library issues.
 - **Multiple users:** Plex sign-in, personal playlists, administrator-managed permissions, and album request approval.
@@ -152,6 +152,19 @@ Plex scans skip previously checked, unchanged inventories. Use Recheck Match to 
 Saved inventory keeps normal browsing from requiring a full live scan. After adding or changing music, check the inventory timestamp and refresh the relevant service scan in Settings → Jobs & Cache if needed.
 
 Issues provides diagnostic findings for review. An association problem, partial import, or duplicate candidate is evidence to investigate rather than permission to remove music.
+
+### Set up Discover
+
+1. In **Settings → Services → Tracearr**, enter the server URL and a read-only Tracearr API key. Prefer HTTPS. HTTP exposes the key to anyone who can observe that connection.
+2. Choose **Test connection & find listeners**. Match each Harmonia account to its listener, enable Tracearr and save. The Plex fallback uses local server history account IDs. The owner defaults to 1. Members without an explicit Plex mapping skip that fallback.
+3. Select the two-letter Apple Music chart country (US by default). Optionally add a ListenBrainz token for similar artists. Listeners can set their discovery range in account preferences.
+4. Run **Refresh Discover** in **Settings → Jobs & Cache**. It runs every 12 hours by default. Confirm your Plex and Lidarr scans are current before requesting albums.
+
+The worker reads up to 2,500 recent music sessions per service over 90 days. Tracearr plays must have ended and reached 30 seconds or the watched threshold. Mapped Tracearr plays take priority over Plex. The worker keeps raw sessions in memory, stores per-account recommendations and sends artist lookups to the configured MusicBrainz service and optionally ListenBrainz. It does not submit scrobbles. Charts are cached for 12 hours, artist albums for a day and related artists for a week. A refresh budgets 18 uncached album lookups across accounts. The local catalog supplies additional suggestions even without a ListenBrainz token.
+
+Use the album menu to dismiss a recommendation or artist. Restore exclusions in **Blocklist**. Saved Last.fm settings, feeds and history remain available independently.
+
+In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.
 
 ### Album requests
 

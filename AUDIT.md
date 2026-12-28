@@ -1,6 +1,12 @@
-# Audit status — build 1.0.0.116
+# Audit status — build 1.0.0.117
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 117
+
+- Restrict Tracearr setup and testing to administrator browser sessions. Mask both provider credentials on reads, bind saved keys to their URL, suppress external error bodies and disable redirects on adapter calls.
+- Map listeners by server and user IDs. Separate personal feed projections and change the cache key when mapping settings change. Keep raw plays in memory during refresh.
+- Test member access denial, provider outages, fallback selection, pending requests, owned albums and the shared source filters. Live authenticated provider checks remain deployment work.
 
 ## Build 116
 

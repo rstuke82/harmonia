@@ -1,5 +1,7 @@
 # To do
 
+- [ ] **Build 117 deployment checks.** Test Tracearr with a local key and map listeners. Run Refresh Discover, compare at least two accounts, verify album exclusions and check the optional ListenBrainz token. Confirm personal names survive a shared source edit.
+
 - [ ] **Build 116 deployment checks.** Retry the three affected playlists together after the album change. Confirm replacement IDs and playback order in Plex.
 
 - [ ] **Build 112 deployment checks.** Compare schedule loading and Library response times with and without background jobs. Check the observed Lidarr interval in Jobs & Cache after two successful checks. Verify shared names in the member preview.
