@@ -47,7 +47,7 @@ export function issueCategory(issue: string) {
   )
     return 'Library links';
   if (['Missing imported file', 'Unmanaged file', 'Unmapped path'].includes(issue)) return 'Files and paths';
-  if (['Upgrade candidate', 'iTunes Match review'].includes(issue)) return 'Quality';
+  if (['Upgrade candidate', '24-bit FLAC', 'iTunes Match review'].includes(issue)) return 'Quality';
   return 'Scan and metadata';
 }
 const categories = ['All issues', 'Library links', 'Files and paths', 'Duplicates', 'Quality', 'Scan and metadata'];

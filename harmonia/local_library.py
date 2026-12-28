@@ -107,6 +107,7 @@ def valid_year(value):
 
 def read_tags(file):
     import mutagen
+    from mutagen.flac import FLAC
 
     audio = mutagen.File(file, easy=True)
     if audio is None:
@@ -134,10 +135,14 @@ def read_tags(file):
     ).upper()
     suffix = Path(file).suffix.lower()
     codec = (
-        "ALAC"
+        "FLAC"
+        if isinstance(audio, FLAC)
+        else "ALAC"
         if "ALAC" in description
         else "AAC"
         if ("AAC" in description or "MP4A" in description or suffix == ".aac")
+        else type(audio).__name__.upper()
+        if suffix == ".flac"
         else suffix.lstrip(".").upper()
     )
     return {

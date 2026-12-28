@@ -51,6 +51,48 @@ class Audit(unittest.TestCase):
     def kinds(self, value):
         return {r["issue"] for r in value["issues"]}
 
+    def test_stream_depth_overrides_name_and_legacy_cache(self):
+        # Minimal FLAC STREAMINFO blocks with no audio frames.
+        self.tags.stop()
+        from harmonia.local_library import read_tags
+
+        path = self.root / "one.flac"
+
+        def stream(bits):
+            info = (44100 << 44) | (1 << 41) | ((bits - 1) << 36)
+            return (
+                b"fLaC"
+                + bytes([128, 0, 0, 34])
+                + bytes.fromhex("10001000")
+                + bytes(6)
+                + info.to_bytes(8, "big")
+                + bytes(16)
+            )
+
+        path.write_bytes(stream(24))
+        legacy = self.scan()
+        entry = legacy["files"][str(path)]
+        entry["tags"].pop("bits_per_sample")
+        with patch("harmonia.local_library.read_tags", wraps=read_tags) as read:
+            result = self.scan(legacy)
+            row = next(r for r in result["issues"] if r["issue"] == "24-bit FLAC")
+            self.assertEqual(row["files"], [str(path)])
+            self.assertEqual(row["title"], "Song")
+            self.assertEqual(path.read_bytes(), stream(24))
+            self.assertIn("24-bit FLAC", self.kinds(self.scan(result)))
+            read.assert_called_once()
+            path.write_bytes(stream(16) + bytes(1))
+            self.assertNotIn("24-bit FLAC", self.kinds(self.scan(result)))
+
+    def test_other_codecs_and_unknown_depth_are_not_flagged(self):
+        (self.root / "24bit.flac").write_bytes(b"data")
+        for codec, depth in (("ALAC", 24), ("FLAC", None), ("FLAC", 16), ("FLAC", 0)):
+            with patch(
+                "harmonia.local_library.read_tags",
+                return_value=dict(codec=codec, bits_per_sample=depth),
+            ):
+                self.assertNotIn("24-bit FLAC", self.kinds(self.scan()))
+
     def test_missing_and_unmanaged_are_evidence_not_catalog_changes(self):
         (self.root / "other.flac").write_bytes(b"data")
         result = self.scan()

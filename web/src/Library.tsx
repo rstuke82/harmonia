@@ -855,6 +855,7 @@ export default function Library({
                 'Broken track association',
                 'Broken album association',
                 'Upgrade candidate',
+                '24-bit FLAC',
                 'iTunes Match review',
                 'Lidarr naming mismatch',
                 'Identical files',

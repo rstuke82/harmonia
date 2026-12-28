@@ -264,7 +264,11 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
                         entry = {"signature": sig, "size": st.st_size}
                         if old.get("signature") == sig:
                             entry.update({k: old[k] for k in ("tags", "hash") if k in old})
-                        if "tags" not in entry or "album_artist" not in entry.get("tags", {}):
+                        tags = entry.get("tags", {})
+                        if "album_artist" not in tags or (
+                            "bits_per_sample" not in tags
+                            and (path.lower().endswith(".flac") or tags.get("codec") == "FLAC")
+                        ):
                             try:
                                 from .local_library import read_tags
 
@@ -281,6 +285,7 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
                                         "format",
                                         "codec",
                                         "bitrate",
+                                        "bits_per_sample",
                                         "track_number",
                                         "disc_number",
                                     )
@@ -344,6 +349,14 @@ def inspect(cfg, lidarr, plex, previous=None, verify=False):
         tags = entry.get("tags", {})
         stable = stable_track_id(track, tags)
         present_ids.add(stable)
+        if tags.get("codec") == "FLAC" and tags.get("bits_per_sample") == 24:
+            add(
+                "24-bit FLAC",
+                "The FLAC stream is 24-bit. Review for a 16-bit replacement.",
+                [path],
+                track or tags,
+                {"codec": "FLAC", "bits_per_sample": 24, "stable_track_id": stable},
+            )
         reason = upgrade_reason(tags) if tags else ""
         if reason:
             upgrade_ids.add(stable)
