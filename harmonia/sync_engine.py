@@ -128,25 +128,13 @@ class Syncer(MatchState, SourceObservations, TrackMatching, PlaylistWorkflow):
 
         emit(f"✓ Created Plex playlist '{playlist_name}' (ID: {playlist_id})")
 
-        # Rebuild through the same occurrence-aware path used by sync.
-        added = (
-            len(matched_tracks) if plex.replace_playlist_tracks(playlist_id, matched_tracks) else 0
-        )
-
-        emit(f"✓ Added {added}/{len(matched_tracks)} matched tracks")
-
-        if added != len(matched_tracks):
-            emit("⚠ Some matched tracks could not be added to the Plex playlist.")
-
-        # Update artwork if available
-        if artwork_url:
-            plex.update_playlist_metadata(
-                playlist_id,
-                playlist_name,
-                description,
-                artwork_url,
-            )
-
+        try:
+            if not plex.replace_playlist_tracks(playlist_id, matched_tracks, creating=True):
+                emit("Plex did not confirm every track. Keeping the playlist for verification.")
+            if artwork_url:
+                plex.update_playlist_metadata(playlist_id, playlist_name, description, artwork_url)
+        except Exception:
+            emit("Plex setup was interrupted. Keeping the playlist ID for verification.")
         return playlist_id
 
     def sync_favorites(

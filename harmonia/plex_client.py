@@ -653,7 +653,71 @@ class PlexAPI:
             emit(f"Error adding to playlist: {e}")
             return False
 
-    def replace_playlist_tracks(self, playlist_id, track_ids, *, recovery=None):
+    def _extend_partial(self, playlist_id, ids, current):
+        """Keep retained occurrences. Only move an item we just appended."""
+        from . import jobs
+        from .verification import compare, describe
+
+        def check(actual):
+            return compare(ids, [{"plex_id": value} for value in actual])
+
+        if not current or not check(current)["order_matches"]:
+            return False
+        if ids[: len(current)] == current:
+            suffix = ids[len(current) :]
+            if len(set(ids)) < len(ids):
+                queue = self._confirmed_play_queue(suffix)
+                if not queue:
+                    return False
+                network.put(
+                    f"{self.base_url}/playlists/{playlist_id}/items",
+                    headers=self.headers,
+                    params={"playQueueID": queue},
+                    timeout=15,
+                    allow_redirects=False,
+                )
+            else:
+                for i in range(0, len(suffix), 100):
+                    if not self.add_to_playlist(playlist_id, ",".join(suffix[i : i + 100])):
+                        break
+            current = self._playlist_track_ids(playlist_id)
+        for attempt in range(11):
+            result = check(current)
+            if result["ok"]:
+                return True
+            jobs.output(describe(result))
+            if attempt == 10 or not current or not result["order_matches"]:
+                return False
+            gap = next((i for i, v in enumerate(current) if ids[i] != v), len(current))
+            before = self.get_playlist_items(playlist_id)
+            if [str(t.get("plex_id")) for t in before] != current:
+                return False
+            previous = str(before[gap - 1].get("playlist_item_id")) if gap else ""
+            if gap < len(current) and gap and not previous.isdecimal():
+                return False
+            self.add_to_playlist(playlist_id, ids[gap])
+            after = self.get_playlist_items(playlist_id)
+            if [str(t.get("plex_id")) for t in after] != current + [ids[gap]]:
+                return False
+            if gap < len(current):
+                item = str(after[-1].get("playlist_item_id"))
+                if not item.isdecimal() or any(
+                    str(t.get("playlist_item_id")) == item for t in before
+                ):
+                    return False
+                network.put(
+                    f"{self.base_url}/playlists/{playlist_id}/items/{item}/move",
+                    headers=self.headers,
+                    params={"after": previous} if gap else {},
+                    timeout=15,
+                    allow_redirects=False,
+                )
+            current.insert(gap, ids[gap])
+            if self._playlist_track_ids(playlist_id) != current:
+                return False
+        return False
+
+    def replace_playlist_tracks(self, playlist_id, track_ids, *, recovery=None, creating=False):
         """Recover failed writes before replacing an existing playlist.
 
         Persist the previous ordered occurrences before any destructive call.
@@ -695,6 +759,17 @@ class PlexAPI:
                         return False
                     if current == ids:
                         return True
+                remaining = iter(ids)
+                if creating or (
+                    current and len(current) < len(ids) and all(v in remaining for v in current)
+                ):
+                    try:
+                        return self._extend_partial(playlist_id, ids, current)
+                    except Exception:
+                        jobs.output(
+                            "Plex could not confirm the partial update. Retained entries were not cleared."
+                        )
+                        return False
                 repo.put(
                     "playlist_write_recovery",
                     key,
