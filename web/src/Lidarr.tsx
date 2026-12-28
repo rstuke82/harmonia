@@ -1,3 +1,4 @@
+import AlbumAvailability from './AlbumAvailability';
 import { albumSearchResults } from './albumSearchResults';
 import { recordAction } from './ActionFeedback';
 import { useAccount } from './Auth';
@@ -740,7 +741,7 @@ function AdminAddLidarrAlbum({
       if (g === generation.current) setBusy(false);
     }
   }
-  async function searchExisting(a: Album) {
+  async function searchExisting(a: Album, monitor: boolean) {
     if (submitting.current) return;
     submitting.current = true;
     setSaving(true);
@@ -748,6 +749,7 @@ function AdminAddLidarrAlbum({
     try {
       const job = await call<any>('/api/lidarr/search-existing', 'POST', {
         album_id: a.album_id,
+        monitor_album: monitor,
         source_title: sourceTrack.title,
         source_artist: sourceTrack.artist,
         history_source: sourceTrack.history_source,
@@ -774,7 +776,11 @@ function AdminAddLidarrAlbum({
     setError('');
     setMessage('Checking the selected album and queuing your request…');
     try {
-      const preview = await call<Preview>('/api/lidarr/preview', 'POST', { ...value, album_id: selected.album_id });
+      const preview = await call<Preview>('/api/lidarr/preview', 'POST', {
+        ...value,
+
+        album_id: selected.album_id,
+      });
       const job = await call<any>('/api/lidarr/add', 'POST', {
         preview_id: preview.preview_id,
         source_title: sourceTrack.title,
@@ -969,9 +975,14 @@ function AdminAddLidarrAlbum({
                         </span>
                       </button>
                       {selected?.album_id === a.album_id && (
-                        <button className="primary" disabled={busy || saving} onClick={add}>
-                          {saving ? 'Queuing…' : 'Request Album'}
-                        </button>
+                        <AlbumAvailability
+                          key={a.album_id}
+                          id={a.album_id}
+                          busy={busy || saving}
+                          onClose={onClose}
+                          onRequest={add}
+                          onSearch={(monitor) => searchExisting(a, monitor)}
+                        />
                       )}
                       {/^[0-9a-f-]{36}$/i.test(a.album_id) && (
                         <a
@@ -1013,10 +1024,6 @@ function AdminAddLidarrAlbum({
                         >
                           Open in Lidarr ↗
                         </a>{' '}
-                        · Already in Lidarr · {selected.monitored ? 'Monitored' : 'Not monitored'}.{' '}
-                        <button disabled={busy || saving} onClick={() => searchExisting(selected)}>
-                          Search Album
-                        </button>
                       </p>
                     )}
                     <details className="lidarr-options">

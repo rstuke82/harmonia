@@ -25,16 +25,10 @@ def update(config, playlist, tracks, library, metadata, ok):
     config.health_attempts = config.repository.load("health_attempts")
     lookup = {str(t.get("plex_id")): t for t in library}
     syncer = Syncer(config)
-    from .matching import Matcher
 
-    blocked = (
-        {
-            Matcher._normalize_match_text(v.get("name", ""))
-            for v in config.repository.load("blocked_artists").values()
-        }
-        if playlist.get("source") == "text"
-        else set()
-    )
+    from .user_preferences import track_blocker
+
+    blocked = track_blocker(getattr(config, "repository", None))
     rows = []
     for index, track in enumerate(tracks):
         search = f"{track.get('title', '')}|{track.get('artist', '')}"
@@ -50,10 +44,7 @@ def update(config, playlist, tracks, library, metadata, ok):
             for t in config.missing.get(key, [])
         ):
             status = "LOST"
-        if (
-            syncer._find_ignored_track_key(key, track)
-            or Matcher._normalize_match_text(track.get("artist", "")) in blocked
-        ):
+        if syncer._find_ignored_track_key(key, track) or blocked(track):
             status = "Ignored"
         rows.append(
             {

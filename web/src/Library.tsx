@@ -1,3 +1,4 @@
+import AlbumAvailability from './AlbumAvailability';
 import ArtworkImage from './ArtworkImage';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getAccount, useAccount } from './Auth';
@@ -602,11 +603,22 @@ export default function Library({
       setError(e.message);
     }
   }
-  async function addAlbum() {
+  async function addAlbum(monitor?: boolean) {
     if (!album?.musicbrainz_id || working) return;
     setWorking(true);
     setError('');
     try {
+      if (monitor !== undefined) {
+        const job = await request<any>('/api/lidarr/search-existing', {
+          method: 'POST',
+          body: JSON.stringify({ album_id: album.musicbrainz_id, monitor_album: monitor, source_artist: album.artist }),
+        });
+        window.dispatchEvent(
+          new CustomEvent('bridge-notice', { detail: { message: 'Album search queued.', job_id: job.id } }),
+        );
+        window.dispatchEvent(new Event('lidarr-requested'));
+        return;
+      }
       const settings = await request<any>('/api/settings/lidarr');
       const defaults: any = {};
       for (const key of [
@@ -623,7 +635,11 @@ export default function Library({
         defaults[key] = settings[key];
       const preview = await request<any>('/api/lidarr/preview', {
         method: 'POST',
-        body: JSON.stringify({ ...defaults, album_id: album.musicbrainz_id }),
+        body: JSON.stringify({
+          ...defaults,
+
+          album_id: album.musicbrainz_id,
+        }),
       });
       const job = await request<any>('/api/lidarr/add', {
         method: 'POST',
@@ -1538,18 +1554,18 @@ export default function Library({
             <section className="panel selected-release">
               <div>
                 <span className="eyebrow">Missing</span>
-                <p>This MusicBrainz album is not in Lidarr.</p>
+                <p>Check current Lidarr availability before requesting this album.</p>
               </div>
-              {lidarrEnabled && (admin || account?.can_request) && (
-                <button
-                  className="primary"
-                  disabled={working || !album.musicbrainz_id}
-                  onClick={() =>
+              {lidarrEnabled && (admin || account?.can_request) && album.musicbrainz_id && (
+                <AlbumAvailability
+                  key={album.musicbrainz_id}
+                  id={album.musicbrainz_id}
+                  busy={working}
+                  onRequest={() =>
                     admin ? void addAlbum() : setRequestAlbum({ artist: album.artist, album: album.title, title: '' })
                   }
-                >
-                  {working ? 'Requesting…' : 'Request Album'}
-                </button>
+                  onSearch={admin ? (monitor) => void addAlbum(monitor) : undefined}
+                />
               )}
             </section>
           )}

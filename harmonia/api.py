@@ -196,7 +196,11 @@ def _playlist_payload(config: Config, playlist: dict) -> dict:
     pending = config._pending_settings_view.get(key, {})
     playlist = {**playlist, **{k: v for k, v in pending.items() if k in ("favorite", "auto_sync")}}
     drafts = config._match_drafts_view
-    missing = config.missing.get(key, [])
+    from .user_preferences import track_blocker
+
+    if not hasattr(config, "_excluded_tracks"):
+        config._excluded_tracks = track_blocker(config.repository)
+    missing = [t for t in config.missing.get(key, []) if not config._excluded_tracks(t)]
     counts = Counter(
         Syncer(config)._get_match_provenance(key, search_key)
         for search_key in config.mapping.get(key, {})
@@ -485,8 +489,12 @@ def health():
     playlists = config.config.get("playlists", [])
     unresolved = 0
     lost = 0
+    from .user_preferences import track_blocker
+
+    excluded = track_blocker(config.repository)
     for playlist in playlists:
         tracks = config.missing.get(_playlist_key(playlist), [])
+        tracks = [t for t in tracks if not excluded(t)]
         unresolved += len(tracks)
         lost += sum(1 for track in tracks if track.get("status") == "lost")
 
@@ -1053,14 +1061,9 @@ def playlist_detail(playlist_key: str, report=lambda message, percent: None):
         from .track_bridge import context as bridge_context, source_status
 
         bridge = bridge_context(config, list(library.values()))
-        blocked_artists = (
-            {
-                Matcher._normalize_match_text(v.get("name", ""))
-                for v in config.repository.load("blocked_artists").values()
-            }
-            if playlist.get("source") == "text"
-            else set()
-        )
+        from .user_preferences import track_blocker
+
+        blocked_artists = track_blocker(getattr(config, "repository", None))
         rows = []
         for index, track in enumerate(tracks):
             if index % 10 == 0:
@@ -1081,10 +1084,7 @@ def playlist_detail(playlist_key: str, report=lambda message, percent: None):
                 for t in config.missing.get(playlist_key, [])
             ):
                 status = "LOST"
-            if (
-                syncer._find_ignored_track_key(playlist_key, track)
-                or Matcher._normalize_match_text(track.get("artist", "")) in blocked_artists
-            ):
+            if syncer._find_ignored_track_key(playlist_key, track) or blocked_artists(track):
                 status = "Ignored"
             rows.append(
                 {

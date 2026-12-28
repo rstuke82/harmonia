@@ -1434,9 +1434,23 @@ def register(app):
         title: str = Field(default="", max_length=500)
         artist: str = Field(default="", max_length=500)
 
+    @app.get("/api/requests-user/album-status/{album_id}")
+    def album_status(album_id: uuid.UUID, refresh: bool = False):
+        permitted()
+        from .album_status import lookup
+
+        return lookup(root_repository(), str(album_id), refresh)
+
     @app.post("/api/requests-user/add", status_code=202)
     def add(body: Album):
         user = permitted()
+        from .accounts import personal_repository
+        from .user_preferences import request_allowed
+
+        personal = personal_repository()
+        details = dict(artist=body.artist, album=body.title, album_id=str(body.album_id))
+        request_allowed(personal, details)
+        request_allowed(root_repository(), details)
         if not user.get("admin") and user.get("auto_approve", False) is False:
             key = user["id"] + ":" + str(body.album_id)
             with root_repository().connect() as db:
@@ -1481,6 +1495,16 @@ def register(app):
                 Preview(
                     album_id=body.album_id, **Defaults(**config(root_repository())).model_dump()
                 )
+            )
+            resolved = preview.get("album") or {}
+            request_allowed(
+                personal,
+                dict(
+                    artist=resolved.get("artist"),
+                    artist_mbid=resolved.get("artist_id"),
+                    album=resolved.get("title"),
+                    album_id=str(body.album_id),
+                ),
             )
             job = endpoint("/api/lidarr/add")(
                 Confirm(
@@ -1724,6 +1748,15 @@ def register(app):
         from .lidarr_downloads import perform
         from .lidarr import config
 
+        if body.action == "search":
+            from .user_preferences import request_allowed
+            from .accounts import personal_repository
+
+            record = root_repository().load_one("lidarr_requests", album, {})
+            request_allowed(
+                personal_repository(),
+                dict(album_id=album, album=record.get("title"), artist=record.get("artist")),
+            )
         with as_user(None):
             return perform(root_repository(), config(root_repository()), album, body)
 

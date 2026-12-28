@@ -13,6 +13,60 @@ def normalize(value):
     return Matcher._normalize_match_text(value)
 
 
+def track_blocker(repo):
+    from .artist_credits import names
+    import re
+
+    if not hasattr(repo, "load"):
+        return lambda row: False
+    artists = list(repo.load("blocked_artists").values())
+    albums = list(repo.load("blocked_albums").values())
+    artist_ids = {r.get("mbid") for r in artists if r.get("mbid")}
+    artist_names = {normalize(r["name"]) for r in artists if r.get("name")}
+    album_ids = {r.get("mbid") for r in albums if r.get("mbid")}
+    pairs = {
+        (normalize(r["artist"]), normalize(r["album"]))
+        for r in albums
+        if r.get("artist") and r.get("album")
+    }
+
+    def check(row):
+        if not (artists or albums):
+            return False
+        if any(
+            str(row.get(k) or "") in album_ids
+            for k in ("album_id", "album_mbid", "release_group_id")
+        ):
+            return True
+        if row.get("artist_mbid") in artist_ids:
+            return True
+        raw = str(row.get("artist") or "")
+        credits = [raw, *names(re.sub(r"(?i)\b(feat|ft)\.", r"\1 ", raw))]
+        for c in row.get("artists") if isinstance(row.get("artists"), list) else []:
+            if isinstance(c, dict):
+                if c.get("mbid") in artist_ids:
+                    return True
+                credits.append(c.get("name") or "")
+            elif isinstance(c, str):
+                credits.append(c)
+        guests = re.search(r"(?i)\b(?:feat(?:uring)?|ft)\.?\s+([^\]\)]+)", row.get("title") or "")
+        if guests:
+            credits.extend(names(guests[1]))
+        album = normalize(row.get("album") or "") if pairs else ""
+        return any(
+            n in artist_names or (n, album) in pairs
+            for n in (normalize(c).strip(" ()[]") for c in credits)
+            if n
+        )
+
+    return check
+
+
+def request_allowed(repo, row):
+    if track_blocker(repo)(row):
+        raise HTTPException(403, "This artist or album is on the blocklist.")
+
+
 def preferences():
     return personal_repository().load("preferences").get("discover", {})
 

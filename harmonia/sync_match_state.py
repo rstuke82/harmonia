@@ -391,6 +391,9 @@ class MatchState:
                 [],
             )
 
+        from .user_preferences import track_blocker
+
+        excluded = track_blocker(getattr(self.config, "repository", None))
         deduped = {}
 
         for playlist in playlists:
@@ -401,6 +404,8 @@ class MatchState:
             )
 
             for track in unresolved:
+                if excluded(track):
+                    continue
                 title = repair_text(track.get("title", "")).strip()
                 artist = repair_text(track.get("artist", "")).strip()
                 album = repair_text(track.get("album", "")).strip()

@@ -90,6 +90,7 @@ MEMBER_ROUTES = {
     ("GET", "/api/discover/history-gaps"),
     ("POST", "/api/discover/history-gaps/candidates"),
     ("PUT", "/api/discover/history-gaps/link"),
+    ("GET", "/api/requests-user/album-status/{album_id}"),
     ("GET", "/api/requests-user/search-settings"),
     ("POST", "/api/requests-user/search-jobs"),
     ("POST", "/api/requests-user/search"),

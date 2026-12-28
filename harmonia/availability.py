@@ -42,12 +42,15 @@ def execute(payload):
         library = _health_plex(config).search_library("")
         lookup = {str(t["plex_id"]): t for t in library}
         playlists = {_playlist_key(p): p for p in config.config.get("playlists", [])}
+        from .user_preferences import track_blocker
+
+        excluded = track_blocker(getattr(config, "repository", None))
         for key, playlist in playlists.items():
             pending = list(config.missing.get(key, []))
             for track in pending:
                 jobs.progress(f"Checking availability: {track.get('title', '')}")
                 search = f"{track.get('title', '')}|{track.get('artist', '')}"
-                if syncer._find_ignored_track_key(key, track):
+                if excluded(track) or syncer._find_ignored_track_key(key, track):
                     continue
                 old = config.mapping.get(key, {}).get(search)
                 provenance = syncer._get_match_provenance(key, search)

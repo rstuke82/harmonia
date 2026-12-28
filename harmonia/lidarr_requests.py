@@ -448,6 +448,11 @@ def register(app):
                 raise HTTPException(
                     409, "No confirmed album on this Lidarr server. Check Lidarr before retrying."
                 )
+            from .user_preferences import request_allowed
+
+            request_allowed(
+                repo, dict(album_id=album, album=value.get("title"), artist=value.get("artist"))
+            )
             if value.get("status") == "search_unknown":
                 raise HTTPException(
                     409,

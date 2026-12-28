@@ -1,3 +1,4 @@
+import AlbumAvailability from './AlbumAvailability';
 import ArtworkImage from './ArtworkImage';
 import AlbumCover, { CoverStatus } from './AlbumCover';
 import ActionFeedback, { recordAction } from './ActionFeedback';
@@ -245,9 +246,15 @@ export function UserAlbumRequest({ track, onClose }: { track: any; onClose: () =
           <button disabled={saving} onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || saving || !selected} onClick={() => add()}>
-            {saving ? 'Queuing…' : 'Request selected album'}
-          </button>
+          {selected && (
+            <AlbumAvailability
+              key={selected.album_id}
+              id={selected.album_id}
+              busy={busy || saving}
+              onClose={onClose}
+              onRequest={() => add()}
+            />
+          )}
         </div>
       </div>
     </Modal>

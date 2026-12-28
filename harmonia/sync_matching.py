@@ -100,14 +100,9 @@ class TrackMatching:
         recovered_lost = []
         stale_mappings = []
         ignored_matches = []
-        blocked_artists = (
-            {
-                Matcher._normalize_match_text(v.get("name", ""))
-                for v in self.config.repository.load("blocked_artists").values()
-            }
-            if mapping_key.startswith("text:")
-            else set()
-        )
+        from .user_preferences import track_blocker
+
+        excluded = track_blocker(getattr(self.config, "repository", None))
 
         for i, track in enumerate(
             source_tracks,
@@ -123,16 +118,17 @@ class TrackMatching:
             was_mapped = search_key in original_mapping
             source_added = (i - 1) in source_added_indices
 
+            blocked = excluded(track)
             if (
                 self._is_track_ignored(
                     mapping_key,
                     track,
                 )
-                or Matcher._normalize_match_text(track.get("artist", "")) in blocked_artists
+                or blocked
             ):
                 ignored_matches.append(dict(track))
 
-                if record_provenance:
+                if record_provenance and not blocked:
                     playlist_mapping.pop(
                         search_key,
                         None,

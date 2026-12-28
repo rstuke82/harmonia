@@ -92,9 +92,7 @@ def signature(t):
 def protected(syncer, key, track, search, drafts, blocked):
     if (key, search) in drafts:
         return "A reviewed match is queued."
-    if syncer._is_track_ignored(key, track) or (
-        key.startswith("text:") and Matcher._normalize_match_text(track["artist"]) in blocked
-    ):
+    if syncer._is_track_ignored(key, track) or blocked(track):
         return "Ignored track or blocked artist."
     if (track.get("status") == "lost" and track.get("previous_provenance") != "automatic") or (
         search in syncer.config.mapping.get(key, {})
@@ -117,10 +115,9 @@ def groups(config, payload, playable=None):
         (d["playlist_key"], d["search_key"])
         for d in config.repository.load("match_drafts").values()
     }
-    blocked = {
-        Matcher._normalize_match_text(v.get("name", ""))
-        for v in config.repository.load("blocked_artists").values()
-    }
+    from .user_preferences import track_blocker
+
+    blocked = track_blocker(getattr(config, "repository", None))
     for p in config.config.get("playlists", []):
         key = f"{p['source']}:{p['source_id']}"
         by_search = {}

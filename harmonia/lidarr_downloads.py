@@ -643,6 +643,9 @@ def perform(repo, cfg, album, request):
         items = queue(client)
         matching = [q for q in items if q.get("albumId") == record["lidarr_id"]]
         if request.action == "search":
+            from .album_status import guard
+
+            guard(repo, actual)
             if matching:
                 raise HTTPException(
                     409, "A download is already queued. Review it before searching again."

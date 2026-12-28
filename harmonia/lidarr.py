@@ -65,6 +65,7 @@ class Preview(Defaults):
 
 
 class ExistingSearch(BaseModel):
+    monitor_album: bool = False
     history_source: HistorySource | None = None
     album_id: uuid.UUID
     source_title: str = Field(default="", max_length=500)
@@ -625,6 +626,9 @@ def prepare(repo, request):
         f"Resolving release group {request.album_id} through Lidarr metadata lookup",
     )
     album = resolve(client, request.album_id)
+    from .album_status import guard
+
+    guard(repo, album)
     artist = album["artist"]
     _record_log(
         "INFO",
@@ -633,6 +637,8 @@ def prepare(repo, request):
     )
     current = client.call("GET", "album", params={"foreignAlbumId": str(request.album_id)})
     existing = next((a for a in current if a.get("foreignAlbumId") == str(request.album_id)), None)
+    if existing:
+        guard(repo, existing)
     if (
         artist.get("id")
         and not artist.get("monitored")
@@ -739,11 +745,16 @@ def execute_add(payload):
     defaults = payload["defaults"]
     jobs.progress("Checking the reviewed album in Lidarr")
     album = resolve(client, payload["album_id"])
+    from .album_status import guard
+
+    guard(repo, album)
     if album["artist"]["foreignArtistId"] != payload["artist_id"]:
         raise ValueError("Album identity changed in Lidarr. Review it again.")
     artist = album["artist"]
     current = client.call("GET", "album", params={"foreignAlbumId": payload["album_id"]})
     existing = next((a for a in current if a.get("foreignAlbumId") == payload["album_id"]), None)
+    if existing:
+        guard(repo, existing)
     if (
         artist.get("id")
         and not artist.get("monitored")
@@ -1008,12 +1019,21 @@ def retry_search(payload):
     record = state_get(repo, "lidarr_requests", payload["album_id"])
     client = Client(cfg)
     album = client.call("GET", f"album/{record['lidarr_id']}")
+    from .album_status import guard
+
+    guard(repo, album)
     if album.get("foreignAlbumId") != payload["album_id"]:
         raise ValueError("Lidarr album identity changed; search was not submitted.")
     from .lidarr_downloads import queue
 
     if any(q.get("albumId") == record["lidarr_id"] for q in queue(client)):
         raise ValueError("This album already has a queued download. Review it in Requests.")
+    if payload.get("monitor_album") and not album.get("monitored"):
+        if (album.get("artist") or {}).get("monitored") is False:
+            raise ValueError("Artist monitoring is disabled. Review it in Lidarr.")
+        client.call(
+            "PUT", "album/monitor", json={"albumIds": [record["lidarr_id"]], "monitored": True}
+        )
     return finish_search(
         repo,
         client,
@@ -1138,6 +1158,11 @@ def register(app):
             raise HTTPException(
                 409, "This album is no longer in Lidarr. Search again to refresh the results."
             )
+        from .album_status import guard
+
+        guard(repo, album)
+        if request.monitor_album and (album.get("artist") or {}).get("monitored") is False:
+            raise HTTPException(409, "Enable the artist in Lidarr before monitoring this album.")
         server = server_id(cfg)
         with repo.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -1163,7 +1188,13 @@ def register(app):
                 if record.get("status") == "search_completed":
                     record.pop("search_command_id", None)
                 jid = job_store().enqueue(
-                    "lidarr_search", {"album_id": album_key, "server": server}, db=db
+                    "lidarr_search",
+                    {
+                        "album_id": album_key,
+                        "server": server,
+                        **({"monitor_album": True} if request.monitor_album else {}),
+                    },
+                    db=db,
                 )
                 record.update(job_id=jid, status="search_pending", error="")
             from .accounts import actor
