@@ -624,7 +624,9 @@ function AdminAddLidarrAlbum({
         setRows(result.rows);
         setLookupRoute(routeLabel(result));
         setMessage(
-          `${result.rows.length} album candidates · MusicBrainz${result.cached ? ' · cached' : ''}. Choose the album and recording version you want.`,
+          !result.rows.length
+            ? 'Search completed. No matching albums were found. Try a shorter title.'
+            : `${result.rows.length} album candidates · MusicBrainz${result.cached ? ' · cached' : ''}. Choose the album and recording version you want.`,
         );
       } catch (e: any) {
         if (g === generation.current) {
@@ -697,7 +699,9 @@ function AdminAddLidarrAlbum({
       );
       setLookupRoute(provider === 'musicbrainz' ? routeLabel(result) : '');
       setMessage(
-        `${result.rows.length} album candidates · ${result.provider}${result.cached ? ' · cached' : ''}. Choose the album you want.`,
+        !result.rows.length
+          ? 'Search completed. No matching albums were found. Try a shorter title.'
+          : `${result.rows.length} album candidates · ${result.provider}${result.cached ? ' · cached' : ''}. Choose the album you want.`,
       );
     } catch (e: any) {
       if (g === generation.current) {

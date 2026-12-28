@@ -354,6 +354,32 @@ def album_search_rows(records, known):
 
 
 def musicbrainz_search(repo, cfg, request, test=False, publish=None):
+    """Only broaden a successful empty search. Keep the original request intact."""
+    from .song_albums import search_identity
+
+    def run(body):
+        return _musicbrainz_search(repo, cfg, body, test, publish)
+
+    album = _discovery_title(request.album)
+    artist = request.artist.strip()
+    if request.recording_offset and request.title.strip() and artist and album:
+        return run(request.model_copy(update={"album": ""}))
+    result = run(request)
+    if test or result["rows"] or not album or album.casefold() in {"unknown", "n/a"}:
+        return result
+    clean = search_identity(artist, album)[1]
+    if artist:
+        clean = re.sub(r"^" + re.escape(artist) + r"\s*(?::|[-–—]\s+)\s*", "", clean, flags=re.I)
+    if clean and clean != album:
+        jobs.progress("Trying a simplified album title")
+        result = run(request.model_copy(update={"album": clean}))
+    if not result["rows"] and artist and request.title.strip():
+        jobs.progress("Looking for albums containing this song")
+        result = run(request.model_copy(update={"album": ""}))
+    return result
+
+
+def _musicbrainz_search(repo, cfg, request, test=False, publish=None):
     global _mb_last
     from .musicbrainz_settings import settings, ordered, search_scores
 

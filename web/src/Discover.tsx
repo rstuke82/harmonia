@@ -92,7 +92,11 @@ export function UserAlbumRequest({ track, onClose }: { track: any; onClose: () =
       if (g !== generation.current) return;
       apply(result);
       setNextOffset(result.next_recording_offset ?? null);
-      setMessage(`${result.rows.length} album candidates. Choose the album and recording version you want.`);
+      setMessage(
+        !result.rows.length
+          ? 'Search completed. No matching albums were found. Try a shorter title.'
+          : `${result.rows.length} album candidates. Choose the album and recording version you want.`,
+      );
     } catch (e: any) {
       if (g === generation.current) setError(e.message);
     } finally {

@@ -26,13 +26,15 @@ export async function mbCall<T>(path: string, method = 'GET', body?: unknown, si
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
-    const data = await r.json();
+    const data =
+      r.status === 503 ? { detail: 'MusicBrainz search temporarily unavailable (HTTP 503).' } : await r.json();
     if (!r.ok) {
       const e = Object.assign(
         new Error(typeof data.detail === 'string' ? data.detail : 'MusicBrainz request failed.'),
         {
           status: r.status,
           retryable:
+            r.status === 503 ||
             r.status === 429 ||
             r.status === 504 ||
             (r.status === 502 && /HTTP 503|HTTP 429|Connection failed/.test(data.detail || '')),
@@ -79,7 +81,7 @@ export async function mbLookup<T>(
       else signal?.addEventListener('abort', abort, { once: true });
     });
   const mirror = mirrorSearch(body, settings);
-  if (mirror) retries = 0;
+
   for (let attempt = 0; ; attempt++) {
     if (!isActive()) throw new Error('Lookup cancelled');
     onStatus(
@@ -114,7 +116,7 @@ export async function mbLookup<T>(
         if (!isActive()) void mbCall(base + '/' + encodeURIComponent(job.id), 'DELETE').catch(() => {});
       }
     } catch (e: any) {
-      if (!e.retryable || attempt >= retries) throw e;
+      if (!e.retryable || attempt >= retries || (mirror && !/HTTP 503/i.test(e.message))) throw e;
       for (let seconds = 15 * (attempt + 1); seconds > 0; seconds--) {
         if (!isActive()) throw new Error('Lookup cancelled');
         onStatus(

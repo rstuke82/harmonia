@@ -66,7 +66,10 @@ class MusicBrainzTests(unittest.TestCase):
                 request.force_refresh = True
                 result = lidarr.musicbrainz_search(repo, {}, request)
                 self.assertFalse(result["cached"])
-                get.assert_called_once()
+                self.assertEqual(
+                    [c.args[0].split("/")[-1] for c in get.call_args_list],
+                    ["release-group", "recording"],
+                )
 
     def test_explicit_search_fields(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -87,8 +90,8 @@ class MusicBrainzTests(unittest.TestCase):
                     patch("harmonia.musicbrainz_client.time.sleep"),
                 ):
                     lidarr.musicbrainz_search(repo, {}, lidarr.Lookup(**values, fields_search=True))
-                    self.assertTrue(get.call_args.args[0].endswith("/" + entity))
-                    self.assertEqual(get.call_args.kwargs["params"]["query"], query)
+                    self.assertTrue(get.call_args_list[0].args[0].endswith("/" + entity))
+                    self.assertEqual(get.call_args_list[0].kwargs["params"]["query"], query)
 
     def test_settings_routes_precede_website_mount(self):
         from harmonia.api import app, mount_frontend
