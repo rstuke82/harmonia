@@ -60,11 +60,12 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
     }
   }
   useEffect(() => {
+    if (tab !== 'scheduled') return;
     void load();
     return () => {
       generation.current++;
     };
-  }, [revision, account]);
+  }, [revision, account, tab]);
   async function run(id: string, fn: () => Promise<any>) {
     setBusy(id);
     try {
@@ -105,8 +106,15 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
         <button aria-pressed={tab === 'history'} onClick={() => setTab('history')}>
           History
         </button>
+        {account?.admin && (
+          <button aria-pressed={tab === 'performance'} onClick={() => setTab('performance')}>
+            Performance
+          </button>
+        )}
       </div>
-      {tab === 'history' ? (
+      {tab === 'performance' && account?.admin ? (
+        <Performance />
+      ) : tab === 'history' ? (
         <JobHistory jobs={jobs} refresh={refresh} />
       ) : (
         <section className="panel jobs-settings">
@@ -163,6 +171,7 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
                       {t.last_job ? (
                         <a href={'#activity/' + t.last_job.id}>
                           <When value={t.last_job.finished_at} />
+                          {t.duration != null && <small>Ran for {secondsLabel(t.duration)}</small>}
                         </a>
                       ) : (
                         <span>Never</span>
@@ -492,6 +501,130 @@ export function JobHistory({ jobs, refresh }: { jobs: Job[]; refresh: () => Prom
     </section>
   );
 }
+export function secondsLabel(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  if (value > 0 && value < 0.1) return '<0.1s';
+  const seconds = Math.round(value);
+  return value < 59.95
+    ? Math.max(0, value).toFixed(1) + 's'
+    : seconds < 3600
+      ? Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
+      : Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
+}
+export function timing(job: Job, now = Date.now()) {
+  const start = job.started_at ? Date.parse(job.started_at) : null;
+  const end = job.finished_at ? Date.parse(job.finished_at) : activeJob(job) ? now : null;
+  const created = Date.parse(job.created_at);
+  const parts = [];
+  const until = start ?? end;
+  if (until != null && until >= created)
+    parts.push((job.status === 'queued' ? 'Waiting ' : 'Queue ') + secondsLabel((until - created) / 1000));
+  if (start != null && end != null && end >= start)
+    parts.push((activeJob(job) ? 'Running ' : 'Runtime ') + secondsLabel((end - start) / 1000));
+  return parts.join(' · ');
+}
+
+type Work = {
+  action: string;
+  worker: string;
+  queued: number;
+  running: number;
+  finished: number;
+  failed: number;
+  average_wait: number | null;
+  average_runtime: number | null;
+  longest: number | null;
+  runtime: number;
+};
+function Performance() {
+  const [snapshot, setSnapshot] = useState<{ rows: Work[]; as_of: string } | null>(null),
+    [error, setError] = useState(''),
+    [loading, setLoading] = useState(true),
+    [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    request<{ rows: Work[]; as_of: string }>('/api/job-performance')
+      .then((value) => {
+        if (current) {
+          setSnapshot(value);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (current) setError(e.message);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [revision]);
+  return (
+    <section className="panel jobs-settings">
+      <div className="panel-head">
+        <div>
+          <h2>Job performance · 24 hours</h2>
+          <p className="muted">
+            All accounts, including page preparation and request checks. Includes jobs created in the last day and all
+            active work. Totals add finished runtimes, which can overlap.
+          </p>
+          {snapshot && <small>Updated {stamp(snapshot.as_of)}</small>}
+        </div>
+        <button disabled={loading} onClick={() => setRevision((v) => v + 1)}>
+          {loading ? 'Loading…' : 'Refresh'}
+        </button>
+      </div>
+      {error && <ErrorNotice error={error} />}
+      {snapshot &&
+        (snapshot.rows.length ? (
+          <div className="jobs-table-wrap">
+            <table className="performance-table">
+              <thead>
+                <tr>
+                  {[
+                    'Job',
+                    'Running',
+                    'Queued',
+                    'Finished',
+                    'Failed or interrupted',
+                    'Avg queue',
+                    'Avg run',
+                    'Longest run',
+                    'Total run',
+                  ].map((name) => (
+                    <th key={name}>{name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.rows.map((r) => (
+                  <tr key={r.action}>
+                    <td>
+                      <strong>{actionName(r.action)}</strong>
+                      <small>{r.worker} worker</small>
+                    </td>
+                    <td>{r.running}</td>
+                    <td>{r.queued}</td>
+                    <td>{r.finished}</td>
+                    <td>{r.failed}</td>
+                    <td>{secondsLabel(r.average_wait)}</td>
+                    <td>{secondsLabel(r.average_runtime)}</td>
+                    <td>{secondsLabel(r.longest)}</td>
+                    <td>{secondsLabel(r.runtime)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p>No jobs in this period.</p>
+        ))}
+    </section>
+  );
+}
+
 export function JobRow({ job }: { job: Job; refresh?: () => Promise<void> }) {
   const payload = job.payload || {};
   return (
@@ -503,6 +636,7 @@ export function JobRow({ job }: { job: Job; refresh?: () => Promise<void> }) {
             {actionName(job.action)} · {jobResultLabel(job)}
           </strong>
           <p>{displayText(job.progress)}</p>
+          <small>{timing(job)}</small>
           <small>
             {job.worker && `${job.worker[0].toUpperCase() + job.worker.slice(1)} worker · `}
             {stamp(job.started_at || job.created_at)} ·{' '}

@@ -166,6 +166,34 @@ class Beta11API(unittest.TestCase):
         self.assertEqual(job["action"], "add")
         self.assertEqual(job["payload"]["trigger_label"], "iOS Shortcut / API")
 
+    def test_workload_permissions_and_summary(self):
+        self.assertEqual(asyncio.run(self.http("/api/job-performance", user=self.member))[0], 403)
+        with self.repo.connect() as db:
+            for i, status in enumerate(["completed", "failed", "interrupted", "queued", "running"]):
+                db.execute(
+                    "INSERT INTO jobs(id,action,status,payload,created_at,started_at,finished_at) VALUES(?,?,?, ?,datetime('now','-1 hour'),datetime('now','-3598 seconds'),datetime('now','-3592 seconds'))",
+                    (str(i), "prepare_views", status, '{"private":"test"}'),
+                )
+            db.execute(
+                "UPDATE jobs SET created_at=replace(created_at,' ','T'), started_at=case when status!='queued' then started_at end,finished_at=case when status not in ('queued','running') then finished_at end"
+            )
+            db.execute(
+                "INSERT INTO jobs(id,action,status,payload,created_at) VALUES('old','sync','completed','{}','2000-01-01T00:00:00')"
+            )
+        status, body = asyncio.run(self.http("/api/job-performance", user=self.admin))
+        self.assertEqual(status, 200)
+        self.assertNotIn("private", str(body))
+        row = next(r for r in body["rows"] if r["action"] == "prepare_views")
+        self.assertEqual(
+            (row["worker"], row["queued"], row["running"], row["finished"], row["failed"]),
+            ("views", 1, 1, 3, 2),
+        )
+        self.assertEqual(
+            (row["average_wait"], row["average_runtime"], row["longest"], row["runtime"]),
+            (2, 6, 6, 18),
+        )
+        self.assertNotIn("sync", [r["action"] for r in body["rows"]])
+
     def test_recheck_account_isolation(self):
         def queue(user, query=b""):
             return asyncio.run(

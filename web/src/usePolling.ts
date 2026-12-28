@@ -18,6 +18,7 @@ export function usePolling(
     async function tick() {
       const ticket = ++generation;
       clearTimeout(timer);
+      if (stopped || document.hidden) return;
       if (!running)
         running = latest.current
           .task()
@@ -39,12 +40,14 @@ export function usePolling(
     const wake = () => {
       void tick();
     };
+    document.addEventListener('visibilitychange', wake);
     window.addEventListener(event, wake);
     void tick();
     return () => {
       stopped = true;
       ++generation;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
       window.removeEventListener(event, wake);
     };
   }, [event]);

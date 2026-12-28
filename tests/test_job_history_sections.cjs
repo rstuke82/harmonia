@@ -24,3 +24,9 @@ const partial=job('partial','completed','2026-10-10T00:00:00',{finished_at:'2026
 const tree=exportsObject.JobHistory({jobs:[...active,...completed,partial],refresh:async()=>{throw Error('Clear must not change server jobs')}});
 const clear=tree.props.children[0].props.children[1].props.children[0];
 assert.equal(clear.props.children,'Clear job alerts');assert.equal(clear.props.disabled,false);clear.props.onClick();assert.deepEqual(Array.from(cleared,j=>j.id),['failure','partial']);
+
+const start='2026-10-10T01:00:00Z';
+assert.equal(exportsObject.timing(job('s','completed',start,{started_at:'2026-10-10T01:00:05Z',finished_at:'2026-10-10T01:01:06Z'})),'Queue 5.0s · Runtime 1m 1s');
+assert.equal(exportsObject.timing(job('q','queued',start),Date.parse(start)+2000),'Waiting 2.0s');
+assert.equal(exportsObject.timing(job('c','cancelled',start,{finished_at:start})),'Queue 0.0s');
+assert.equal(exportsObject.secondsLabel(null),'—');

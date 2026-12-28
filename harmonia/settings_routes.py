@@ -61,10 +61,80 @@ def recent_request_checks():
     return {"finished_at": rows[0][1], "gap_seconds": max(0, round(gap.total_seconds()))}
 
 
+def workload(stores, now):
+    """Aggregate timings in SQLite without reading job payloads, events or results."""
+    from datetime import timedelta
+    from .jobs import worker_for
+
+    start = (now - timedelta(hours=24)).isoformat()
+    totals = {}
+    for _, store in stores:
+        with store.repository.connect() as db:
+            rows = db.execute(
+                """
+                SELECT action,status,count(*),
+                       count(started_at),sum(max(0,(julianday(started_at)-julianday(created_at))*86400)),
+                       count(finished_at) filter(where started_at is not null),
+                       sum(max(0,(julianday(finished_at)-julianday(started_at))*86400)),
+                       max(max(0,(julianday(finished_at)-julianday(started_at))*86400))
+                  FROM jobs
+                 WHERE (status IN ('completed','failed','cancelled','interrupted') AND created_at>=?)
+                    OR status IN ('queued','running','cancelling')
+                 GROUP BY action,status
+            """,
+                (start,),
+            ).fetchall()
+        for action, status, count, started, wait, ended, runtime, longest in rows:
+            row = totals.setdefault(
+                action,
+                dict(
+                    action=action,
+                    worker=worker_for(action),
+                    queued=0,
+                    running=0,
+                    finished=0,
+                    failed=0,
+                    started=0,
+                    wait=0,
+                    timed=0,
+                    runtime=0,
+                    longest=0,
+                ),
+            )
+            if status == "queued":
+                row["queued"] += count
+                continue
+            row["started"] += started
+            row["wait"] += wait or 0
+            if status in ("running", "cancelling"):
+                row["running"] += count
+                continue
+            row["finished"] += count
+            if status in ("failed", "interrupted"):
+                row["failed"] += count
+            row["timed"] += ended
+            row["runtime"] += runtime or 0
+            row["longest"] = max(row["longest"], longest or 0)
+    for row in totals.values():
+        row["average_wait"] = round(row.pop("wait") / row["started"], 2) if row["started"] else None
+        row["average_runtime"] = round(row["runtime"] / row["timed"], 2) if row["timed"] else None
+        row["runtime"] = round(row["runtime"], 2)
+        row["longest"] = round(row["longest"], 2) if row["timed"] else None
+    return sorted(totals.values(), key=lambda row: (-row["runtime"], row["action"]))
+
+
 def register(app):
     from .api import job_store, _config
     from .process_lock import ProcessLock
     from . import tasks, backups
+
+    @app.get("/api/job-performance")
+    def job_performance():
+        from .admin_activity import stores
+        from datetime import datetime, timezone
+
+        now = datetime.now(timezone.utc)
+        return {"as_of": now.isoformat(), "rows": workload(stores(), now)}
 
     @app.get("/api/tasks")
     def list_tasks():

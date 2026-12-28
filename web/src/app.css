@@ -7984,6 +7984,31 @@ header h1 .bridge-logo {
   border: 1px solid var(--border);
   border-radius: 18px;
 }
+.performance-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.performance-table :is(th, td) {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.performance-table th,
+.performance-table small {
+  color: var(--muted);
+}
+.performance-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  white-space: normal;
+  min-width: 9rem;
+}
+.performance-table small {
+  display: block;
+}
 .jobs-table {
   width: 100%;
   border-collapse: collapse;

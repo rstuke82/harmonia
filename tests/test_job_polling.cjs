@@ -1,0 +1,27 @@
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
+const ts=require('../web/node_modules/typescript');
+const code=ts.transpileModule(fs.readFileSync('web/src/usePolling.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const document=new EventTarget(),window=new EventTarget();
+let cleanup, reads=0, timer;
+const env={exports:{},require:()=>({useRef:current=>({current}),useEffect:f=>cleanup=f()}),document,window,setTimeout:fn=>timer=fn,clearTimeout:()=>timer=undefined};
+vm.runInNewContext(code,env);
+const flush=()=>new Promise(setImmediate);
+(async()=>{
+  document.hidden=true;
+  env.exports.usePolling(async()=>{reads++},()=>1000,'jobs-refresh');
+  await flush();
+  assert.equal(reads,0);
+  document.hidden=false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('jobs-refresh'));
+  await flush();
+  assert.equal(reads,1);
+  assert.equal(typeof timer,'function');
+  document.hidden=true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(timer,undefined);
+  cleanup();
+  document.hidden=false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(reads,1);
+})().catch(e=>{console.error(e);process.exitCode=1});

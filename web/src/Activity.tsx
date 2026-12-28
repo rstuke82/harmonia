@@ -309,7 +309,13 @@ export default function Activity({ jobs, jobId = '' }: { jobs: Job[]; jobId?: st
     let alive = true,
       timer: ReturnType<typeof setTimeout> | undefined,
       terminalReads = 0;
+    let paused = false;
     async function poll() {
+      if (window.document?.hidden) {
+        paused = true;
+        return;
+      }
+      paused = false;
       try {
         const response = await api.live(id, cursor.current);
         if (!alive) return;
@@ -330,8 +336,13 @@ export default function Activity({ jobs, jobId = '' }: { jobs: Job[]; jobId?: st
         }
       }
     }
+    const resume = () => {
+      if (paused && !window.document.hidden) void poll();
+    };
+    window.document?.addEventListener('visibilitychange', resume);
     void poll();
     return () => {
+      window.document?.removeEventListener('visibilitychange', resume);
       alive = false;
       if (timer) clearTimeout(timer);
     };
