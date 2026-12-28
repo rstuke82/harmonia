@@ -1,6 +1,12 @@
-# Audit status — build 1.0.0.113
+# Audit status — build 1.0.0.114
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 114
+
+Rechecks use the target account’s saved Plex inventory and existing confidence rules. Only an administrator browser session can select another account. The worker checks playlist permissions and rereads protected decisions before saving. Tests cover five playlist occurrences, user isolation, inventory changes during matching, ambiguous versions, queued decisions and manual or lost selections. Rechecks leave Plex playlists and Lidarr requests untouched.
+
+Library diagnostics use the existing Issues permission and projection. Broken association findings require fresh inventory evidence. Review the results before changing links.
 
 ## Build 113
 

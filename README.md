@@ -137,6 +137,12 @@ In **Issues → Scan and metadata**, filter by **Incomplete Plex metadata** to f
 
 **Jobs & Cache** shows the gap between the previous successful Lidarr request check finishing and the latest successful check starting. Active work normally becomes eligible after 30 seconds and idle requests after 15 minutes. New events, manual refreshes, restarts and worker availability can change the observed gap.
 
+**Library → Library diagnostics** opens Issues with scan times, linked and imported track totals, link methods and counts by finding. Select a finding to see the affected albums and tracks. Refresh stale inventories before relinking. Only users with Issues access see these diagnostics.
+
+On **Missing tracks**, use **Recheck Match** for one song across its playlists or **Recheck All Missing** for the selected users. Search and track filters do not narrow the bulk action. The refresh icon reloads saved results. Rechecks run as background jobs using each account’s last completed Plex inventory. Expand **Match diagnostics** for a per-playlist explanation if a track remains unresolved.
+
+The first Plex scan with missing tracks after upgrading queues a recheck. Later scans skip previously checked, unchanged inventories. Successful matches leave the missing list and mark playlists ready to sync. Only a sync updates Plex playlists. Reviewed choices, ignored tracks and protected lost matches remain in place.
+
 Saved inventory keeps normal browsing from requiring a full live scan. After adding or changing music, check the inventory timestamp and refresh the relevant service scan in Settings → Jobs & Cache if needed.
 
 Issues provides diagnostic findings for review. An association problem, partial import, or duplicate candidate is evidence to investigate rather than permission to remove music.

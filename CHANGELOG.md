@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.114 · Beta — 2026-12-27
+
+- Add Library diagnostics to Issues with scan freshness, link coverage, broken associations and selectable finding totals.
+- Recheck one missing song across playlists or all missing tracks in the selected accounts. Automatically recheck changed Plex inventories and explain unresolved matches without writing to Plex.
+- Update settings directions to Jobs & Cache.
+
 ## 1.0.0.113 · Beta — 2026-12-27
 
 - Edit a shared source’s name and URL together. Update subscribed Plex playlists in place on sync and retain personal names.
