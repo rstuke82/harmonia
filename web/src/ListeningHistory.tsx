@@ -87,6 +87,13 @@ export default function ListeningHistory() {
     [evidence, setEvidence] = useState(''),
     [picked, setPicked] = useState<string[]>([]);
   const feedback = data?.feedback;
+  const [retryAt, setRetryAt] = useState(0),
+    [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    if (!retryAt || !job) return;
+    const id = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [retryAt, job]);
   useEffect(() => {
     if (!job) return;
     let stopped = false,
@@ -97,6 +104,8 @@ export default function ListeningHistory() {
         if (stopped) return;
         if (['queued', 'running', 'cancelling'].includes(result.status)) {
           const retry = result.status === 'queued' && result.result?.retry_at;
+          setRetryAt(retry || 0);
+          setClock(Date.now());
           setMessage(
             retry
               ? result.progress + ' · Scheduled for ' + new Date(retry * 1000).toLocaleTimeString()
@@ -123,13 +132,27 @@ export default function ListeningHistory() {
       window.clearTimeout(timer);
     };
   }, [job]);
-  async function identify(key?: string, mode = 'all') {
+  async function identify(key?: string, mode = 'all', publicOnly = false) {
+    if (
+      publicOnly &&
+      !window.confirm(
+        'Search unresolved tracks using public MusicBrainz? This sends song, artist and album names outside your mirror.',
+      )
+    )
+      return;
+    setRetryAt(0);
     setBusy(true);
     setError('');
     try {
       const res = await request<{ id: string }>(path + '/identify', {
         method: 'POST',
-        body: JSON.stringify({ key, mode, online, checksum: data?.checksum }),
+        body: JSON.stringify({
+          key,
+          mode,
+          online: publicOnly || online,
+          public_only: publicOnly || undefined,
+          checksum: data?.checksum,
+        }),
       });
       setOnline(false);
       setJob(res.id);
@@ -486,7 +509,15 @@ export default function ListeningHistory() {
                   <button disabled={!!job} onClick={() => identify(undefined, 'unresolved')}>
                     Recheck Unresolved
                   </button>
+                  <button disabled={!!job} onClick={() => identify(undefined, 'unresolved', true)}>
+                    Search unresolved on public MusicBrainz
+                  </button>
                   {job && <a href="#activity">View Jobs</a>}
+                  {job && retryAt > 0 && (
+                    <strong>
+                      Waiting for MusicBrainz · retry in {Math.max(0, Math.ceil(retryAt - clock / 1000))}s
+                    </strong>
+                  )}
                   <select
                     aria-label="Recording status"
                     value={evidence}

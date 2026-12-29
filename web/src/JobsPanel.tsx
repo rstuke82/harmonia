@@ -514,6 +514,8 @@ export function secondsLabel(value: number | null) {
       : Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
 }
 export function timing(job: Job, now = Date.now()) {
+  if (job.action === 'history_identify' && job.status === 'queued' && job.result?.retry_at)
+    return 'Retry in ' + secondsLabel(Math.max(0, Math.ceil(job.result.retry_at - now / 1000)));
   const start = job.started_at ? Date.parse(job.started_at) : null;
   const end = job.finished_at ? Date.parse(job.finished_at) : activeJob(job) ? now : null;
   const created = Date.parse(job.created_at);
@@ -635,7 +637,10 @@ export function JobRow({ job }: { job: Job; refresh?: () => Promise<void> }) {
         <div>
           <strong>
             {(job as any).owner_name && `${(job as any).owner_name} · `}
-            {actionName(job.action)} · {jobResultLabel(job)}
+            {actionName(job.action)} ·{' '}
+            {job.action === 'history_identify' && job.status === 'queued' && job.result?.retry_at
+              ? 'Waiting for MusicBrainz'
+              : jobResultLabel(job)}
           </strong>
           <p>{displayText(job.progress)}</p>
           <small>{timing(job)}</small>
