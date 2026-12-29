@@ -7,8 +7,8 @@ COPY web/ ./
 RUN npm run build
 
 FROM python:3.12-alpine3.23@sha256:1fd55c2f838c4f76262f9eeed899ff9168ea96ac383c61667d6f204325e1f169 AS runtime
-ARG VERSION=1.0.0.122
-ARG BUILD=122
+ARG VERSION=1.0.0.123
+ARG BUILD=123
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.title="Harmonia" \
       org.opencontainers.image.description="Sync Spotify and Apple Music playlists to Plex" \

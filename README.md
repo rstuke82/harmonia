@@ -202,6 +202,31 @@ services:
 
 Recreate the container and choose **Preview server file**. Set the optional switch to "1" to replace the owner snapshot after successful owner Plex scans when the file changes. This bypasses manual snapshot confirmation. It never submits album requests.
 
+#### Recording identification and feedback
+
+Start with **Identify All**. The background job checks saved Plex and Lidarr tracks and previous confirmations. It can automatically confirm a unique exact Plex match with a known artist and album. Missing artists require album and title evidence and manual confirmation. The high-confidence filter allows selection by page. Review alternate versions individually. **Find correction** shows alternatives for a confirmed track. Replacing a confirmation advances its timestamp. A local Plex selection alone is separate from ledger confirmation.
+
+For an optional second pass enable MusicBrainz and choose **Recheck Unresolved**. Lookups can send title, artist and album to the configured provider or public MusicBrainz. They use a seven-day per-account cache and the shared public rate limiter. A large run can take hours. Three failed lookups pause online work for that job. Check Jobs for progress. No action here orders music.
+
+**Download confirmed CSV** generates a full UTF-8 snapshot named `history-identifications.csv`, including confirmations retained after source rows disappear. The export timestamp records file generation, not successful external ingestion. Treat CSV fields as data when opening in spreadsheet applications.
+
+```csv
+track_key,artist,album,title,recording_mbid,release_group_mbid,plex_rating_key,match_method,confirmed_at,release_mbid,duration_ms,plex_guid
+```
+
+Missing identifiers are blank. Methods are `automatic` and `manual`. Confirmation times use Unix seconds. Refresh the Plex inventory to capture track GUIDs. For automatic owner exports, add a separate writable directory to the existing Compose service. Ensure the container user can create files and the transfer process can read them.
+
+```yaml
+services:
+  harmonia:
+    volumes:
+      - /opt/harmonia/identifications:/identifications:rw
+    environment:
+      HARMONIA_HISTORY_EXPORT_DIR: /identifications
+```
+
+The owner file is replaced atomically when confirmations are saved. Keep the incoming snapshot directory read-only. Members can download only their own confirmations. The external importer must validate eligibility, handle corrections and prevent duplicate playback events. Harmonia does not backfill Plex.
+
 In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.
 
 Open **Discover → My listening trends** after **Refresh Discover**. Choose 7, 30 or 90 days for play totals, active days, daily plays and the top five artists, albums and tracks. Each day covers 24 hours counting back from the refresh. Totals include only dated plays in the retrieved sample (up to 2,500 sessions per service across accounts). Tracearr takes priority over Plex for each listener. Harmonia saves summaries with the listener’s feed and keeps individual play timestamps in memory only.

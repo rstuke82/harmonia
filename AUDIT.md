@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.122
+# Audit status — build 1.0.0.123
+
+## Build 123
+
+Browser session routes isolate evidence and exports by account. Confirmation accepts server-generated candidate IDs. Only the server operator sets the export directory. Writes use atomic replacement and reject the configured input path. External playback eligibility and conflict handling remain independent.
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
 

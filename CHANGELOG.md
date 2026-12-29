@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.123 · Beta
+
+- Identify historical recordings from saved libraries, earlier decisions and optional MusicBrainz searches.
+- Review suggestions and corrections individually or confirm selected high-confidence results together.
+- Download confirmed recording identities or configure atomic owner-only file exports.
+
 ## 1.0.0.122 · Beta
 
 - Replace Last.fm discovery with account-specific Listening History. Retire its credential and schedule while retaining cached records and shared Discover features.

@@ -1,8 +1,13 @@
 # To do
 
-## After Build 122
+## After Build 123
 
-- Build 123 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+- Build 124 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+
+## Build 123 completed
+
+- [x] Historical recording identification and confirmation feedback. File transfer, reconciliation and backfill remain external.
+
 
 ## Build 122 completed
 
