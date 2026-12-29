@@ -18,6 +18,7 @@ class Preferences(BaseModel):
     )
     prefer_official: bool = True
     prefer_studio: bool = True
+    history_interval: float = Field(default=2, ge=1.1, le=60)
     retries: int = Field(default=2, ge=0, le=3)
     capabilities: list[str] = Field(default_factory=list)
 

@@ -135,7 +135,7 @@ def rank(row, candidates):
     return choices[:10]
 
 
-def search(repo, row, online=True, cache=None):
+def search(repo, row, online=True, cache=None, run=None):
     def quote(text):
         return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -147,12 +147,29 @@ def search(repo, row, online=True, cache=None):
     key = digest([query, signature(row), row.get("duration_ms")])
     cached = repo.load_one("history_mb_cache", key) if online or key in (cache or ()) else None
     if cached and time.time() - cached["at"] < 7 * 86400:
+        if run:
+            run["cached"] += 1
         return cached["rows"]
     if not online:
+        if run:
+            run["skipped"] += 1
         return []
+    if run:
+        ctx = jobs.current()
+        wait = run.get("next_search", 0) - time.time()
+        while wait > 0:
+            if ctx:
+                ctx.checkpoint()
+            time.sleep(min(wait, 1))
+            wait = run.get("next_search", 0) - time.time()
+        run["online"] += 1
+        run["next_search"] = time.time() + run["interval"]
     data = musicbrainz_client.get(
         accounts.root_repository(), "recording", {"query": query, "limit": 15}
     )
+    if run and isinstance(data.get("recordings"), list):
+        run["consecutive"] = 0
+        run["successful"] += 1
     rows = []
     for rec in data["recordings"]:
         artist = "".join(
@@ -226,7 +243,12 @@ def status(repo, confirmed):
     previous = last.get("versions", {})
     new = len(confirmed.keys() - previous.keys())
     corrected = sum(previous[k] != digest(confirmed[k]) for k in confirmed.keys() & previous.keys())
+    with repo.connect() as db:
+        active = db.execute(
+            "SELECT id FROM jobs WHERE action='history_identify' AND status IN ('running','queued','cancelling') ORDER BY created_at LIMIT 1"
+        ).fetchone()
     return dict(
+        active_job=active[0] if active else None,
         total=len(confirmed),
         new=new,
         corrected=corrected,
@@ -321,20 +343,45 @@ def execute(payload):
         cache = {
             k for (k,) in db.execute("SELECT key FROM state WHERE namespace='history_mb_cache'")
         }
-    rows = [
-        r
-        for r in present(repo, snap)["rows"]
-        if r["status"] not in ("Blocked", "Ignored", "No pending plays")
-        and (not payload.get("key") or r["track_key"] == payload["key"])
-        and (not r.get("identity") or payload.get("key"))
-        and (payload.get("mode") != "unresolved" or not r.get("suggestions"))
-    ]
+    from .musicbrainz_settings import settings
+
+    ctx = jobs.current()
+    saved = ctx.store.get(ctx.id).get("result") if ctx else None
+    rows = present(repo, snap)["rows"]
+    if payload.get("key"):
+        rows = [r for r in rows if r["track_key"] == payload["key"]]
+    run = saved or dict(
+        cursor=0,
+        total=len(rows),
+        online=0,
+        successful=0,
+        cached=0,
+        local=0,
+        failed=0,
+        consecutive=0,
+        skipped=0,
+        found=0,
+        automatic=0,
+        unresolved=0,
+    )
+    run["interval"] = settings(accounts.root_repository())["history_interval"]
+    run.pop("retry_at", None)
+    run.pop("partial", None)
+    run.pop("summary", None)
+
+    def report():
+        return (
+            f"{run['cursor']}/{run['total']} processed · {run['online']} online searches ({run['successful']} successful) · "
+            f"{run['cached']} cached searches · {run['local']} library or prior matches · {run['failed']} failed attempts · "
+            f"{run['skipped']} skipped · {run['found']} with candidates · {run['automatic']} automatically confirmed"
+        )
+
     pending = []
     confirmations = []
 
     def flush():
-        if not pending:
-            return 0
+        if not pending and not ctx:
+            return
         with LOCK, repo.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             ensure_current(db, payload["checksum"])
@@ -346,21 +393,36 @@ def execute(payload):
                 "INSERT OR IGNORE INTO state SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM state WHERE namespace='listening_decisions' AND key=?)",
                 confirmations,
             ).rowcount
+            run["automatic"] += count
+            if ctx:
+                db.execute("UPDATE jobs SET result=? WHERE id=?", (json.dumps(run), ctx.id))
         pending.clear()
         confirmations.clear()
         if count:
             export(repo, True)
-        return count
 
-    automatic = 0
-    failures = 0
-    found = 0
-    for i, r in enumerate(rows):
-        if i % 50 == 0:
-            automatic += flush()
-            jobs.progress(
-                f"Checking recordings {i + 1} of {len(rows)}", completed=i, total=len(rows)
+    last_progress = 0
+    for i in range(run["cursor"], len(rows)):
+        r = rows[i]
+        if ctx and ctx.deadline - time.monotonic() < 150:
+            run["retry_at"] = time.time() + 5
+            flush()
+            run["summary"] = (
+                "Partially completed · continuing in the next worker window · " + report()
             )
+            return run
+        if i % 50 == 0 or (payload["online"] and time.monotonic() - last_progress >= 8):
+            flush()
+            jobs.progress(report(), completed=i, total=len(rows))
+            last_progress = time.monotonic()
+        if (
+            r["status"] in ("Blocked", "Ignored", "No pending plays")
+            or (r.get("identity") and not payload.get("key"))
+            or (payload.get("mode") == "unresolved" and r.get("suggestions"))
+        ):
+            run["skipped"] += 1
+            run["cursor"] = i + 1
+            continue
         key = r["track_key"]
         local = lookup.get(clean(r["title"]), [])
         if r.get("identity") and r["identity"].get("duration_ms"):
@@ -373,20 +435,61 @@ def execute(payload):
             (payload["online"] or cache)
             and (not choices or payload.get("key"))
             and (r["artist"] or r["album"])
-            and failures < 3
         ):
             try:
-                choices = rank(r, local + search(repo, r, payload["online"], cache)) or choices
+                choices = rank(r, local + search(repo, r, payload["online"], cache, run)) or choices
                 reason = (
                     "MusicBrainz search and cached library evidence"
                     if choices
                     else "No compatible MusicBrainz recording"
                 )
-            except (ValueError, OSError, HTTPException, KeyError):
-                failures += 1
-                reason = "MusicBrainz unavailable. Retry later."
-        if not choices and failures >= 3:
-            reason = "MusicBrainz paused after three errors. Retry later."
+            except (ValueError, OSError, HTTPException, KeyError) as exc:
+                run["failed"] += 1
+                run["consecutive"] += 1
+                response = getattr(exc, "response", None)
+                status = getattr(response, "status_code", None) or getattr(exc, "status_code", None)
+                temporary = status in (408, 425, 429, 500, 502, 503, 504) or (
+                    not status and isinstance(exc, OSError)
+                )
+                if temporary and run["consecutive"] <= 8:
+                    delay = (15, 30, 300, 600, 1200, 1800, 1800, 1800)[run["consecutive"] - 1]
+                    headers = (
+                        getattr(response, "headers", None) or getattr(exc, "headers", None) or {}
+                    )
+                    retry = str(headers.get("Retry-After", ""))
+                    if retry.isdigit():
+                        delay = max(delay, int(retry[:8]))
+                    elif retry:
+                        from email.utils import parsedate_to_datetime
+
+                        try:
+                            delay = max(
+                                delay,
+                                int(parsedate_to_datetime(retry).timestamp() - time.time()) + 1,
+                            )
+                        except (ValueError, OverflowError, TypeError):
+                            pass
+                    run["retry_at"] = time.time() + delay
+                    flush()
+                    run["summary"] = (
+                        f"Partially completed · MusicBrainz unavailable · retry in {delay}s · "
+                        + report()
+                    )
+                    return run
+                if temporary or status in (401, 403) or "disabled" in str(exc).lower():
+                    flush()
+                    run["partial"] = True
+                    run["summary"] = (
+                        "Partially completed · MusicBrainz unavailable. Recheck unresolved tracks later. "
+                        + report()
+                    )
+                    return run
+                run["unresolved"] += 1
+                reason = "Search failed. Recheck this recording."
+        elif choices:
+            run["local"] += 1
+        else:
+            run["skipped"] += 1
         choices = [c for c in choices if permit(c)]
         if len(choices) > 1:
             reason = "Multiple recordings or editions. Choose the correct one."
@@ -394,7 +497,8 @@ def execute(payload):
             choices = [c for c in choices if c["plex_rating_key"] == r["pin"]]
             if not choices:
                 reason = "Saved Plex choice unavailable. Review the saved match first."
-        found += bool(choices)
+        run["found"] += bool(choices)
+        run["cursor"] = i + 1
         pending.append(
             (RESULTS, key, json.dumps(dict(signature=signature(r), choices=choices, reason=reason)))
         )
@@ -409,10 +513,10 @@ def execute(payload):
             confirmations.append(
                 (CONFIRMED, key, json.dumps(record(key, choices[0], "automatic", {})), key)
             )
-    automatic += flush()
-    return {
-        "summary": f"{found} of {len(rows)} tracks have candidates. {automatic} confirmed automatically. {failures} lookup errors."
-    }
+    flush()
+    run["partial"] = bool(run["unresolved"])
+    run["summary"] = ("Partially completed · " if run["partial"] else "") + report()
+    return run
 
 
 class Identify(Confirm):

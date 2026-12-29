@@ -519,8 +519,8 @@ class Store:
         with self.repository.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT id FROM jobs WHERE status='queued' AND (? IS NULL OR id=?) ORDER BY created_at LIMIT 1",
-                (job_id, job_id),
+                "SELECT id FROM jobs WHERE status='queued' AND (? IS NULL OR id=?) AND (action!='history_identify' OR COALESCE(json_extract(result,'$.retry_at'),0)<=?) ORDER BY created_at LIMIT 1",
+                (job_id, job_id, time.time()),
             ).fetchone()
             if not row:
                 return None
@@ -751,6 +751,12 @@ class Context:
             raise Cancelled()
 
 
+def recover_history(db):
+    db.execute(
+        "UPDATE jobs SET status='queued',progress='Partially completed · resuming after restart',started_at=NULL WHERE status='running' AND action='history_identify' AND COALESCE(cancel_requested,0)=0"
+    )
+
+
 class Manager:
     def __init__(self, repository):
         self.store = Store(repository)
@@ -778,6 +784,7 @@ class Manager:
         coalesce_queued_lidarr_webhooks(self.store.repository)
         coalesce_queued_album_finalizers(self.store.repository)
         with self.store.repository.connect() as db:
+            recover_history(db)
             interrupted = [
                 r[0]
                 for r in db.execute("SELECT id FROM jobs WHERE status IN ('running','cancelling')")
@@ -794,6 +801,7 @@ class Manager:
 
         for _user, member_store in member_stores():
             with member_store.repository.connect() as db:
+                recover_history(db)
                 db.execute(
                     "UPDATE jobs SET status='interrupted',error='Server restarted; review before retrying',finished_at=? WHERE status IN ('running','cancelling')",
                     (now(),),
@@ -894,6 +902,12 @@ class Manager:
                             for user, store, pending in planned:
                                 account = str(store.repository.directory)
                                 action = pending["action"]
+                                if (
+                                    action == "history_identify"
+                                    and (pending.get("result") or {}).get("retry_at", 0)
+                                    > time.time()
+                                ):
+                                    continue
                                 if action == "lidarr_webhook":
                                     from .api_v1 import catalog_batch_wait_seconds
 
@@ -1034,6 +1048,24 @@ class Manager:
             ):
                 result = api.execute_job(job["action"], job["payload"])
             ctx.checkpoint()
+            if job["action"] == "history_identify" and result.get("retry_at"):
+                with store.repository.connect() as db:
+                    if not db.execute(
+                        "UPDATE jobs SET status='queued',progress=?,result=?,started_at=NULL WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
+                        (result["summary"], json.dumps(result), job["id"]),
+                    ).rowcount:
+                        raise Cancelled()
+                store.event(job["id"], result["summary"], "stage")
+                return
+            if job["action"] == "history_identify" and result.get("partial"):
+                store.update(
+                    job["id"],
+                    status="interrupted",
+                    progress=result["summary"],
+                    result=result,
+                    finished_at=now(),
+                )
+                return
             store.update(
                 job["id"],
                 status="completed",
@@ -1056,6 +1088,13 @@ class Manager:
             )
             api._record_log("ERROR", job["action"], message)
         except Cancelled:
+            if job["action"] == "history_identify" and self.stop.is_set():
+                with store.repository.connect() as db:
+                    if db.execute(
+                        "UPDATE jobs SET status='queued',started_at=NULL,progress='Partially completed · resuming after restart' WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
+                        (job["id"],),
+                    ).rowcount:
+                        return
             store.update(
                 job["id"],
                 status="cancelled",
