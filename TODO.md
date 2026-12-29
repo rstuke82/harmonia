@@ -1,8 +1,12 @@
 # To do
 
-## After Build 123
+## After Build 124
 
-- Build 124 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+- Build 125 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+
+## Build 124 completed
+
+- [x] MusicBrainz history retry scheduling, progress recovery and lookup counters.
 
 ## Build 123 completed
 

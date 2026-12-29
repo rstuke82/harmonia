@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.124 · Beta
+
+- Resume history searches after temporary MusicBrainz outages and application restarts.
+- Report partial runs, online and cached searches, failures, skips and automatic confirmations.
+- Add configurable history pacing and reconnect the Listening History page to active jobs.
+
 ## 1.0.0.123 · Beta
 
 - Identify historical recordings from saved libraries, earlier decisions and optional MusicBrainz searches.

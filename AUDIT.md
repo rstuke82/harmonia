@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.123
+# Audit status — build 1.0.0.124
+
+## Build 124
+
+History retries reuse the same account job and verify the original snapshot checksum. The cursor and counters are saved with evidence. Delayed work releases the worker and respects cancellation. The existing public MusicBrainz rate limiter stays active. Retry and restart tests use simulated service responses.
 
 ## Build 123
 
