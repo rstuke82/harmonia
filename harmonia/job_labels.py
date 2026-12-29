@@ -1,6 +1,7 @@
 """Presentation labels; stored job action IDs remain stable."""
 
 NAMES = {
+    "listenbrainz_sync": "Sync ListenBrainz",
     "discovery_refresh": "Refresh Discover",
     "artwork_sync": "Update Album Artwork",
     "request_status": "Refresh Request Status",

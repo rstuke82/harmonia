@@ -4,9 +4,10 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from fastapi import HTTPException
 from harmonia import accounts, jobs, tasks, discovery_sources as src, discovery_feed as feed
+from harmonia import listenbrainz as lb
 from harmonia.storage import Repository
 
 
@@ -21,89 +22,120 @@ class DiscoveryTests(unittest.TestCase):
         self.member = dict(id="20", admin=False, name="Member")
         for user in (self.owner, self.member):
             self.repo.put("accounts", user["id"], user)
-        self.cfg = {
-            "url": "https://tracearr",
-            "api_key": "private",
-            "enabled": True,
-            "mapping": {"10": "a:1"},
-        }
+        self.cfg = dict(
+            provider="listenbrainz",
+            revision="one",
+            country="US",
+            mapping={"10": dict(username="Alice", token=""), "20": dict(username="Bob", token="")},
+        )
         self.repo.put("discovery_settings", "services", self.cfg)
 
-    def test_changed_host_never_reuses_key(self):
-        self.assertEqual(src.merged(src.Settings(url="https://tracearr/"))["api_key"], "private")
-        self.assertFalse(src.merged(src.Settings(url="https://other"))["api_key"])
-        for url in (
-            "file:///etc",
-            "https://user@tracearr",
-            "https://tracearr?key=1",
-            "https://tracearr:99999",
+    def test_mapping(self):
+        with self.assertRaises(HTTPException):
+            src.merged(src.Settings(mapping={"10": {"username": "X"}, "20": {"username": "x"}}))
+        with (
+            patch.object(src, "read", return_value={"valid": True, "user_name": "Bob"}),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(HTTPException):
-                src.merged(src.Settings(url=url))
-
-    def test_duplicate_listener_and_owner_fallback_rejected(self):
-        for body in (dict(mapping={"10": "a:1", "20": "a:1"}), dict(plex_mapping={"20": "1"})):
-            with self.assertRaises(HTTPException):
-                src.merged(src.Settings(**body))
+            lb.verify(dict(username="Alice", token="secret"))
 
     def test_no_authenticated_redirect_or_error_body(self):
-        with patch.object(src.network, "get", return_value=Mock(status_code=302)) as call:
-            with self.assertRaises(ValueError):
-                src.tracearr(self.cfg)
-            args = call.call_args.kwargs
-            self.assertEqual(args["headers"]["Authorization"], "Bearer private")
-            self.assertFalse(args["allow_redirects"])
-            self.assertFalse(args["_log_body"])
-            self.assertEqual(args["params"]["mediaType"], "track")
+        with (
+            patch.object(src.network, "get", return_value=Mock(status_code=302)) as get,
+            self.assertRaises(ValueError),
+        ):
+            lb.recent(dict(username="Alice", token="private"))
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+        self.assertFalse(get.call_args.kwargs["_log_body"])
 
-    def test_tracearr_pagination_and_scoped_completed_plays(self):
-        play = dict(
-            serverId="a",
-            serverName="Plex",
-            user=dict(id="1", username="Alex"),
-            artistName="Singer",
-            mediaTitle="Song",
-            mediaType="track",
-            durationMs=30001,
-            stoppedAt="now",
+    def listen(self, artist="Artist", album="Album", ts=100):
+        return dict(
+            listened_at=ts,
+            track_metadata=dict(artist_name=artist, release_name=album, track_name="Song"),
         )
-        pages = [
-            {"data": [play] + [dict(play, durationMs=10)] * 99, "meta": {"total": 104}},
-            {
-                "data": [
-                    dict(play, serverId="b"),
-                    dict(play, stoppedAt=None),
-                    dict(play, mediaType="movie"),
-                    dict(play, artistName=None),
-                ]
-            },
-        ]
-        with patch.object(src, "read", side_effect=pages) as get:
-            profiles, history = src.tracearr(self.cfg)
-            self.assertEqual(get.call_args.kwargs["page"], 2)
-            self.assertEqual(set(profiles), {"a:1", "b:1"})
-            self.assertEqual(len(history["a:1"]), 1)
-            self.assertEqual(len(history["b:1"]), 1)
 
-    def test_plex_only_mapped_music_library_and_recent(self):
-        play = dict(
-            type="track",
-            accountID=1,
-            viewedAt=int(time.time()),
-            librarySectionID="3",
-            grandparentTitle="Singer",
-        )
-        rows = [
-            play,
-            dict(play, librarySectionID="4"),
-            dict(play, type="episode"),
-            dict(play, viewedAt=1),
-        ]
-        with patch.object(src, "read", return_value={"MediaContainer": {"Metadata": rows}}):
-            self.assertEqual(
-                src.plex_history(dict(url="http://plex", token="secret", music_library_key="3")),
-                {"1": [("Singer", "", "", play["viewedAt"])]},
+    def test_repeat_sync_and_shelf(self):
+        plays = [
+            self.listen(album=a, ts=i + 1)
+            for i, a in enumerate(
+                ["Rare", "Top", "Top", "Owned", "Pending", "Blocked", "Requested"]
             )
+        ]
+        self.repo.put("pending_requests", "p", dict(artist="Artist", title="Pending"))
+        self.repo.put("blocked_albums", "b", dict(artist="Artist", album="Blocked"))
+        with (
+            patch.object(
+                lb,
+                "recent",
+                side_effect=lambda entry, **kw: plays if entry["username"] == "Alice" else [],
+            ),
+            patch.object(
+                feed,
+                "availability",
+                side_effect=lambda rows: [
+                    dict(
+                        r,
+                        availability="Requested" if r["album"] == "Requested" else "Not Available",
+                        plex_present=r["album"] == "Owned",
+                    )
+                    for r in rows
+                ],
+            ),
+        ):
+            lb.sync()
+            lb.sync()
+            with accounts.as_user(self.owner):
+                data = feed.suggestions()
+                self.assertEqual(data["listening"]["plays"], 7)
+                self.assertEqual(
+                    [(r["album"], r["plays"], r["missing_tracks"]) for r in data["rows"]],
+                    [("Top", 2, 1), ("Rare", 1, 1)],
+                )
+            with accounts.as_user(self.member):
+                self.assertFalse(feed.suggestions()["rows"])
+
+    def test_full_export(self):
+        import io
+        import json
+        import zipfile
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("user.json", '{"user_name":"Alice"}')
+            z.writestr("listens/2026/12.jsonl", json.dumps(self.listen()) + "\n")
+        entry = {"username": "Alice", "token": "private"}
+        state = {"username": "alice"}
+        with (
+            patch.object(lb, "verify"),
+            patch.object(
+                src, "read", side_effect=[[], {"export_id": 17, "status": "completed"}]
+            ) as read,
+            patch.object(lb.network, "post") as post,
+            patch.object(lb.network, "get") as get,
+            patch.object(lb, "recent", return_value=[self.listen(), self.listen(ts=101)]),
+        ):
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = {"status": "waiting", "export_id": 17}
+            pending = lb.update(entry, state)
+            self.assertEqual(pending["export_id"], 17)
+            response = MagicMock(status_code=200)
+            response.iter_content.return_value = [buf.getvalue()]
+            get.return_value.__enter__.return_value = response
+            full = lb.update(entry, pending)
+            post.assert_called_once()
+            self.assertTrue(read.call_args.args[0].endswith("/export/17"))
+            self.assertFalse(get.call_args.kwargs["allow_redirects"])
+            self.assertTrue(full["full"])
+            self.assertEqual(lb.discover(full)[1]["plays"], 2)
+
+    def test_sync_failure_preserves_saved_data(self):
+        with patch.object(lb, "recent", return_value=[self.listen()]):
+            lb.sync()
+        before = self.repo.load(lb.NS)
+        with patch.object(lb, "recent", side_effect=ValueError), self.assertRaises(ValueError):
+            lb.sync()
+        self.assertEqual(self.repo.load(lb.NS), before)
+        self.assertNotIn("tracks", lb.cached(self.repo, "10", {"username": "different"}))
 
     def test_cache_reuses_on_outage(self):
         fetch = Mock(return_value=["first"])
@@ -159,22 +191,21 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(rows[1]["section"], "Explore new artists")
         self.assertIn("Artist", rows[1]["recommendation_reason"])
 
-    def test_worker_uses_fallback_per_user_only(self):
-        self.repo.put("discovery_settings", "services", {**self.cfg, "plex_mapping": {"20": "4"}})
+    def test_worker_scoped(self):
+        with patch.object(
+            lb,
+            "recent",
+            side_effect=lambda entry, **kw: [
+                self.listen(
+                    "Owner artist" if entry["username"] == "Alice" else "Member artist",
+                    ts=int(time.time()),
+                )
+            ],
+        ):
+            lb.sync()
         with (
             patch.object(feed, "Config"),
             patch.object(feed.inventory, "current", return_value=({}, {})),
-            patch.object(
-                src, "tracearr", return_value=({}, {"a:1": [("Owner artist", "", "", time.time())]})
-            ),
-            patch.object(
-                src,
-                "plex_history",
-                return_value={
-                    "4": [("Member artist", "", "", time.time())],
-                    "1": [("Skip", "", "")],
-                },
-            ),
             patch.object(src, "charts", return_value=[]),
             patch.object(
                 feed,
@@ -192,8 +223,8 @@ class DiscoveryTests(unittest.TestCase):
         ):
             feed.refresh()
         owner, member = [self.repo.load_one("discovery_feed", key) for key in ("10", "20")]
-        self.assertEqual(owner["source"], "Tracearr")
-        self.assertEqual(member["source"], "Plex")
+        self.assertEqual(owner["source"], "ListenBrainz")
+        self.assertEqual(member["source"], "ListenBrainz")
         self.assertNotIn("stats", member)
         self.assertEqual([r["artist"] for r in member["rows"]], ["Member artist"])
         self.assertEqual([r["artist"] for r in owner["rows"]], ["Owner artist"])
@@ -207,7 +238,7 @@ class DiscoveryTests(unittest.TestCase):
             dict(base, album="Unowned"),
         ]
         self.repo.put("pending_requests", "1", dict(album_id="y"))
-        self.repo.put("discovery_feed", "10", {"rows": rows})
+        self.repo.put("discovery_feed", "10", {"rows": rows, "revision": "one"})
         with (
             patch.object(feed, "availability", side_effect=lambda r: r),
             accounts.as_user(self.owner),
@@ -220,9 +251,19 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_recurring_worker(self):
         self.assertEqual(jobs.worker_for("discovery_refresh"), "metadata")
+        self.assertEqual(jobs.worker_for("listenbrainz_sync"), "metadata")
+        self.assertEqual(tasks.hours_for(tasks.expression(0.5)), 0.5)
         store = jobs.Store(self.repo)
         tasks.setup(store)
         tasks.setup(store)
         self.assertEqual(
             len([s for s in store.schedules() if s["action"] == "discovery_refresh"]), 1
         )
+        from harmonia.api import ScheduleRequest
+
+        row = next(s for s in store.schedules() if s["action"] == "listenbrainz_sync")
+        self.assertEqual(row["cron"], "0,30 * * * *")
+        store.save_schedule(
+            ScheduleRequest(action="listenbrainz_sync", hours=0.5).model_dump(), row["id"]
+        )
+        self.assertTrue(store.enqueue("listenbrainz_sync", {}))

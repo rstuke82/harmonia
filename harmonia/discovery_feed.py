@@ -5,7 +5,14 @@ from datetime import date, timedelta
 import hashlib
 import time
 from uuid import UUID
-from . import accounts, discovery_sources as sources, inventory, jobs, musicbrainz_client
+from . import (
+    listenbrainz as lb,
+    accounts,
+    discovery_sources as sources,
+    inventory,
+    jobs,
+    musicbrainz_client,
+)
 from .config import Config
 from .listening_stats import played_at
 from .discover import availability, history_present
@@ -79,11 +86,10 @@ def rank(history, catalog, charts, cfg, mode, lookup, related, rules=None):
     rules = rules or Rules()
     known = {normalize(a["name"]): a for a in catalog.get("artists", []) if a.get("name")}
     names = {normalize(h[0]): h[0] for h in history if h[0]}
-    counts = Counter(
-        normalize(h[0])
-        for h in history
-        if h[0] and rules.artist(h[0], known.get(normalize(h[0]), {}).get("mbid"))
-    )
+    counts = Counter()
+    for h in history:
+        if h[0] and rules.artist(h[0], known.get(normalize(h[0]), {}).get("mbid")):
+            counts[normalize(h[0])] += h[4] if len(h) > 4 else 1
     cutoff = time.time() - 7 * DAY
     recent_counts = Counter(
         normalize(h[0])
@@ -254,20 +260,6 @@ def refresh():
         u for u in accounts.users().values() if not u.get("disabled") and not u.get("pending_login")
     ]
     failures = set()
-    trace = {}
-    if cfg["enabled"]:
-        try:
-            _, trace = sources.tracearr(cfg)
-        except Exception:
-            failures.add("Tracearr")
-            jobs.output("Tracearr unavailable. Checking mapped Plex history.")
-    plex = {}
-    if any(not trace.get(cfg["mapping"].get(str(u["id"]))) for u in users):
-        try:
-            plex = sources.plex_history(config.config.get("plex", {}))
-        except Exception:
-            failures.add("Plex")
-            jobs.output("Plex history unavailable.")
     charts = cache(
         repo,
         "Apple Music",
@@ -303,34 +295,35 @@ def refresh():
         return cache(
             repo,
             "ListenBrainz",
-            (artist, mode),
+            (uid, artist, mode),
             7 * DAY,
-            lambda: sources.radio(artist, mode, cfg["listenbrainz_token"]),
+            lambda: sources.radio(artist, mode, entry["token"]),
             failures,
         )
 
     for user in users:
         uid = str(user["id"])
-        history = trace.get(cfg["mapping"].get(uid))
-        source = "Tracearr"
-        if not history:
-            source = "Plex"
-            history = plex.get(
-                cfg["plex_mapping"].get(uid, "1" if accounts.is_owner(user) else ""), []
-            )
+        entry = cfg["mapping"].get(uid, {})
+        state = lb.cached(repo, uid, entry)
+        history = [
+            (t["artist"], t["album"], t["title"], t["last"], t["plays"])
+            for t in state.get("tracks", {}).values()
+        ]
+        source = "ListenBrainz"
         with accounts.as_user(user):
             rules = Rules()
             mode = preferences().get("discovery_mode", "medium")
         previous = repo.load_one("discovery_feed", uid, {})
-        if (
-            not history
-            and previous.get("revision") == cfg.get("revision")
-            and previous.get("plays")
-            and failures.intersection({"Plex", "Tracearr"})
-        ):
-            retained += 1
-            continue
-        rows = rank(history, catalog, charts, cfg, mode, lookup, related, rules)
+        rows = rank(
+            history,
+            catalog,
+            charts,
+            {**cfg, "listenbrainz_token": entry.get("token", "")},
+            mode,
+            lookup,
+            related,
+            rules,
+        )
         for row in rows:
             if not valid_id(row.get("mbid")) or not row.get("seed"):
                 continue
@@ -368,7 +361,7 @@ def refresh():
             dict(
                 rows=rows,
                 source=source if history else "",
-                plays=len(history),
+                plays=sum(h[4] for h in history),
                 updated_at=updated,
                 revision=cfg.get("revision"),
             ),
@@ -383,9 +376,13 @@ def refresh():
 def suggestions():
     repo = accounts.root_repository()
     user = accounts.actor() or {}
-    feed = repo.load_one("discovery_feed", str(user.get("id", "")), {})
-    if not feed or feed.get("revision") != sources.settings().get("revision"):
-        return {"rows": []}
+    uid = str(user.get("id", ""))
+    cfg = sources.settings()
+    feed = repo.load_one("discovery_feed", uid, {})
+    if feed.get("revision") != cfg["revision"]:
+        feed = {"rows": []}
+    entry = cfg["mapping"].get(uid)
+    listened, stats = lb.discover(lb.cached(repo, uid, entry))
     pending = repo.load("pending_requests")
     from .lidarr import config
     from .lidarr_requests import server_id
@@ -397,6 +394,10 @@ def suggestions():
         if v.get("server") == server
         and v.get("status") not in ("not_in_lidarr", "cancelled", "add_failed", "failed")
     }
+    active_names = {
+        (normalize(v.get("artist") or ""), normalize(v.get("title") or v.get("album") or ""))
+        for v in active.values()
+    }
     pending_ids = {a["album_id"] for a in pending.values() if a.get("album_id")}
     pending_names = {
         (normalize(a.get("artist") or ""), normalize(a.get("title") or ""))
@@ -405,10 +406,14 @@ def suggestions():
     rows = []
     rules = Rules()
     eligible = [
-        r for r in feed["rows"] if rules.allows(r, strict=r.get("section") == "Recommended for you")
+        r
+        for r in listened + feed["rows"]
+        if rules.allows(r, strict=r.get("section") == "Recommended for you")
     ]
     for row in availability(eligible):
         if history_present(row) or not rules.allows(row):
+            continue
+        if row.get("section") == lb.SECTION and row["availability"] != "Not Available":
             continue
         key = row.get("mbid") or row.get("lidarr_album_id")
         if (
@@ -422,9 +427,20 @@ def suggestions():
         elif row["availability"] == "Requested" and not row.get("monitored") and key not in active:
             row["availability"] = "Not available"
         row["requestable"] = row["availability"].lower() == "not available"
+        if row.get("section") == lb.SECTION:
+            if (
+                not row["requestable"]
+                or row.get("lidarr_album_id")
+                or key in active
+                or (normalize(row["artist"]), normalize(row["album"])) in active_names
+            ):
+                continue
+            row["missing_tracks"] = len(row.pop("tracks"))
         rows.append(row)
     rows = arrange(rows)
     covers(rows, repo)
+    if entry:
+        feed["listening"] = stats
     return {k: v for k, v in {**feed, "rows": rows}.items() if k not in ("stats", "plays")}
 
 
@@ -432,12 +448,13 @@ def register(app):
     sources.register(app)
 
     @saved(
-        "album suggestions v127",
+        "album suggestions v128",
         DISCOVER
         | {
             "local_artist_enrichment",
             "discovery_feed",
             "discovery_settings",
+            lb.NS,
             "lidarr_requests",
             "pending_requests",
         },

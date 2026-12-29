@@ -1595,6 +1595,7 @@ def startup_views_settings(request: StartupViewsRequest):
 
 class ScheduleRequest(BaseModel):
     action: Literal[
+        "listenbrainz_sync",
         "discovery_refresh",
         "file_audit",
         "local_scan",
@@ -1611,7 +1612,7 @@ class ScheduleRequest(BaseModel):
         "database_optimize",
     ]
     scope: Literal["all", "favorites", "automatic"] = "all"
-    hours: Literal[0, 1, 3, 6, 12, 24, 168]
+    hours: Literal[0, 0.5, 1, 3, 6, 12, 24, 168]
     startup: Literal["never", "missing", "outdated", "always"] | None = None
     start_time: str = Field(default="00:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
@@ -2123,6 +2124,10 @@ def execute_job(action, payload):
             if action == "library_metadata_all"
             else refresh_metadata(payload)
         )
+    if action == "listenbrainz_sync":
+        from . import listenbrainz
+
+        return listenbrainz.sync()
     if action == "discovery_refresh":
         from .discovery_feed import refresh
 

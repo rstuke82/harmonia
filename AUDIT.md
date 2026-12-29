@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.127
+# Audit status — build 1.0.0.128
+
+## Build 128
+
+ListenBrainz uses per-account mappings, write-only token fields and aggregate caches. Imports do not submit listens or request albums. Live export and deployment checks remain pending.
 
 ## Build 127
 

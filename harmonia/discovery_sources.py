@@ -1,80 +1,66 @@
-"""Read-only discovery adapters. Keep playback identities local to the server."""
+"""Discovery services and administrator-managed ListenBrainz mappings."""
 
-from collections import defaultdict
-from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from . import network, accounts
 from .musicbrainz_client import USER_AGENT
 
 
+class Listener(BaseModel):
+    username: str = Field(default="", max_length=100)
+    token: SecretStr = Field(default="", max_length=256)
+    clear: bool = False
+
+
 class Settings(BaseModel):
-    enabled: bool = False
-    url: str = Field(default="", max_length=512)
-    api_key: str = Field(default="", max_length=256)
-    listenbrainz_token: str = Field(default="", max_length=256)
-    clear_token: bool = False
-    clear_key: bool = False
-    mapping: dict[str, str] = Field(default_factory=dict, max_length=500)
-    plex_mapping: dict[str, str] = Field(default_factory=dict, max_length=500)
+    mapping: dict[str, Listener] = Field(default_factory=dict, max_length=500)
     country: str = Field(default="US", pattern="^[a-zA-Z]{2}$")
 
 
 def settings():
+    saved = accounts.root_repository().load_one("discovery_settings", "services", {})
+    if saved.get("provider") != "listenbrainz":
+        return {"country": saved.get("country", "US"), "mapping": {}, "revision": "lb-initial"}
+    return saved
+
+
+def listeners():
     return {
-        **Settings().model_dump(),
-        **accounts.root_repository().load_one("discovery_settings", "services", {}),
+        str(a["id"]): a.get("name")
+        for a in accounts.users().values()
+        if not a.get("disabled") and not a.get("pending_login")
     }
 
 
 def merged(body):
-    previous = settings()
-    value = body.model_dump()
-    url = body.url.strip().rstrip("/")
-    try:
-        parsed = urlsplit(url)
-        if url and (
-            parsed.scheme not in ("http", "https")
-            or not parsed.hostname
-            or parsed.username is not None
-            or parsed.query
-            or parsed.fragment
-            or "\\" in url
-            or any(c.isspace() for c in url)
-            or parsed.port == 0
+    previous = settings()["mapping"]
+    mapping = {}
+    names = set()
+    users = listeners()
+    for uid, entry in body.mapping.items():
+        name = entry.username.strip()
+        if not name:
+            continue
+        if (
+            uid not in users
+            or name.casefold() in names
+            or name in (".", "..")
+            or any(c in name for c in "/?#")
         ):
-            raise ValueError
-    except ValueError:
-        raise HTTPException(
-            422,
-            "Enter a complete Tracearr HTTP or HTTPS URL without credentials, query or fragment.",
-        ) from None
-    value.update(url=url, country=body.country.upper())
-    for key, clear in (("api_key", "clear_key"), ("listenbrainz_token", "clear_token")):
-        if value.pop(clear):
-            value[key] = ""
-        elif not value[key].strip() and (key != "api_key" or url == previous["url"]):
-            value[key] = previous[key]
-        else:
-            value[key] = value[key].strip()
-        if any(c.isspace() for c in value[key]):
-            raise HTTPException(422, "Check the credential format.")
-    if value["enabled"] and not (url and value["api_key"]):
-        raise HTTPException(422, "Enter a Tracearr URL and key or turn off Tracearr.")
-    for k in ("mapping", "plex_mapping"):
-        ids = {a: b for a, b in value[k].items() if b}
-        if len(ids) != len(set(ids.values())) or any(
-            len(b) > 100 or (k == "plex_mapping" and not b.isdecimal()) for b in ids.values()
-        ):
-            raise HTTPException(422, "Choose a separate valid history account for each user.")
-        value[k] = ids
-    if any(
-        value["plex_mapping"].get(str(a["id"])) == "1" and not accounts.is_owner(a)
-        for a in accounts.users().values()
-    ):
-        raise HTTPException(422, "Plex account 1 is reserved for the server owner.")
-    return value
+            raise HTTPException(
+                422, "Choose a different valid ListenBrainz username for each listener."
+            )
+        names.add(name.casefold())
+        old = previous.get(uid, {})
+        token = entry.token.get_secret_value().strip() if entry.token else ""
+        if entry.clear:
+            token = ""
+        elif not token and name.casefold() == old.get("username", "").casefold():
+            token = old.get("token", "")
+        if token and (not token.isascii() or not token.isprintable() or " " in token):
+            raise HTTPException(422, "Check the ListenBrainz token.")
+        mapping[uid] = dict(username=name, token=token)
+    return dict(provider="listenbrainz", mapping=mapping, country=body.country.upper())
 
 
 def read(url, service, headers=None, **params):
@@ -86,93 +72,11 @@ def read(url, service, headers=None, **params):
         allow_redirects=False,
         _service=service,
         _log_body=False,
+        _safe_path="/1/user/.../listens" if service == "ListenBrainz" and "/user/" in url else None,
     )
     if response.status_code != 200:
         raise ValueError(f"{service} returned HTTP {response.status_code}")
     return response.json()
-
-
-def tracearr(cfg, pages=25):
-    if not cfg["url"] or not cfg["api_key"]:
-        raise ValueError("Missing settings")
-    start = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
-    profiles = {}
-    history = defaultdict(list)
-    for page in range(1, pages + 1):
-        data = read(
-            cfg["url"] + "/api/v1/public/history",
-            "Tracearr",
-            {"Authorization": "Bearer " + cfg["api_key"]},
-            mediaType="track",
-            page=page,
-            pageSize=100,
-            startDate=start,
-        )
-        rows = data["data"]
-        for item in rows:
-            if item.get("mediaType") != "track":
-                continue
-            user = item["user"]
-            key = f"{item['serverId']}:{user['id']}"
-            profiles[key] = f"{user['username']} · {item['serverName']}"
-            if not item.get("stoppedAt") or not item.get("artistName"):
-                continue
-            if not item.get("watched") and (item.get("durationMs") or 0) < 30000:
-                continue
-            history[key].append(
-                (
-                    item["artistName"],
-                    item.get("albumName") or "",
-                    item.get("mediaTitle") or "",
-                    item["stoppedAt"],
-                )
-            )
-        if len(rows) < 100 or page * 100 >= data["meta"]["total"]:
-            break
-    return profiles, history
-
-
-def plex_history(plex):
-    history = defaultdict(list)
-    if not all(plex.get(k) for k in ("url", "token", "music_library_key")):
-        return history
-    cutoff = int((datetime.now(timezone.utc) - timedelta(days=90)).timestamp())
-    for offset in range(0, 2500, 100):
-        container = read(
-            plex["url"].rstrip("/") + "/status/sessions/history/all",
-            "Plex",
-            {"X-Plex-Token": plex["token"]},
-            librarySectionID=plex["music_library_key"],
-            type=10,
-            sort="viewedAt:desc",
-            **{"X-Plex-Container-Start": offset, "X-Plex-Container-Size": 100},
-        )["MediaContainer"]
-        rows = container.get("Metadata") or []
-        if int(container.get("offset", offset)) != offset:
-            break
-        for item in rows:
-            if (
-                item.get("type") != "track"
-                or str(item.get("librarySectionID")) != str(plex["music_library_key"])
-                or not item.get("grandparentTitle")
-                or int(item.get("viewedAt") or 0) < cutoff
-            ):
-                continue
-            history[str(item.get("accountID"))].append(
-                (
-                    item["grandparentTitle"],
-                    item.get("parentTitle", ""),
-                    item.get("title", ""),
-                    item["viewedAt"],
-                )
-            )
-        if (
-            len(rows) < 100
-            or offset + 100 >= int(container.get("totalSize", 2500))
-            or int(rows[-1].get("viewedAt") or 0) < cutoff
-        ):
-            break
-    return history
 
 
 def charts(country):
@@ -209,35 +113,43 @@ def radio(artist, mode, token):
 
 
 def register(app):
-    @app.get("/api/settings/tracearr")
+    from . import listenbrainz as lb
+
+    @app.get("/api/settings/listenbrainz")
     def get_settings():
-        value = settings()
-        for key in ("api_key", "listenbrainz_token"):
-            value[key + "_saved"] = bool(value.pop(key))
-        value["accounts"] = [
-            {"id": str(a["id"]), "name": a.get("name"), "owner": accounts.is_owner(a)}
-            for a in accounts.users().values()
-            if not a.get("disabled")
-        ]
-        return value
+        cfg = settings()
+        users = listeners()
+        return dict(
+            country=cfg["country"],
+            accounts=[dict(id=k, name=v) for k, v in users.items()],
+            mapping={
+                k: dict(username=v["username"], saved=bool(v["token"]))
+                for k, v in cfg["mapping"].items()
+                if k in users
+            },
+        )
 
-    @app.post("/api/settings/tracearr/test")
-    def test(body: Settings):
+    def checked(body):
         cfg = merged(body)
-        try:
-            profiles, _ = tracearr(cfg)
-        except Exception:
-            raise HTTPException(
-                502,
-                "Could not read Tracearr music history. Check the URL, key and public API access.",
-            ) from None
-        return {"profiles": profiles}
+        for entry in cfg["mapping"].values():
+            try:
+                lb.verify(entry)
+            except Exception:
+                raise HTTPException(
+                    502,
+                    "Check the ListenBrainz username, token ownership and service availability.",
+                ) from None
+        return cfg
 
-    @app.put("/api/settings/tracearr")
+    @app.post("/api/settings/listenbrainz/test")
+    def test(body: Settings):
+        return {"verified": len(checked(body)["mapping"])}
+
+    @app.put("/api/settings/listenbrainz")
     def save(body: Settings):
         from uuid import uuid4
 
-        value = merged(body)
+        value = checked(body)
         value["revision"] = uuid4().hex
         accounts.root_repository().put("discovery_settings", "services", value)
         return {"saved": True}

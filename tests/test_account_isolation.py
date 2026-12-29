@@ -56,22 +56,18 @@ class MultiUser(unittest.TestCase):
             accounts.put("accounts", u["id"], u)
 
     def test_discovery_settings_admin_and_write_only_credentials(self):
-        path = "/api/settings/tracearr"
+        path = "/api/settings/listenbrainz"
         for method, suffix in (("GET", ""), ("PUT", ""), ("POST", "/test")):
             status, _ = asyncio.run(self.http(path + suffix, method, user=self.a))
             self.assertEqual(status, 403)
-        body = {
-            "url": "https://tracearr",
-            "enabled": True,
-            "api_key": "TRACE_SECRET",
-            "listenbrainz_token": "LISTEN_SECRET",
-        }
-        status, _ = asyncio.run(self.http(path, "PUT", user=self.admin, body=body))
+        body = {"mapping": {"1": {"username": "Owner", "token": "LISTEN_SECRET"}}}
+        with patch("harmonia.listenbrainz.verify"):
+            status, _ = asyncio.run(self.http(path, "PUT", user=self.admin, body=body))
         self.assertEqual(status, 200)
         status, data = asyncio.run(self.http(path, user=self.admin))
         self.assertEqual(status, 200)
         self.assertNotIn(b"SECRET", data)
-        self.assertTrue(json.loads(data)["api_key_saved"])
+        self.assertTrue(json.loads(data)["mapping"]["1"]["saved"])
 
     def test_personal_state_and_credentials_are_isolated(self):
         self.repo.save({"runtime": {"playlists": [{"source_id": "owner"}]}})

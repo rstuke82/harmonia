@@ -20,6 +20,7 @@ ACTIONS = {
     "file_audit_duplicates",
     "library_metadata",
     "library_metadata_all",
+    "listenbrainz_sync",
     "discovery_refresh",
     "artist_metadata",
     "local_scan",
@@ -70,6 +71,7 @@ WORKER_ACTIONS = {
     "metadata": {
         "library_metadata",
         "library_metadata_all",
+        "listenbrainz_sync",
         "discovery_refresh",
         "artist_metadata",
         "local_catalog",
@@ -560,6 +562,7 @@ class Store:
             "availability",
             "plex_scan",
             "lidarr_scan",
+            "listenbrainz_sync",
             "discovery_refresh",
             "library_metadata_all",
             "reconcile",
@@ -572,6 +575,8 @@ class Store:
         if data.get("startup") is not None and data["startup"] not in STARTUP_MODES:
             raise ValueError("Choose an available startup setting")
         hours = data["hours"]
+        if hours == 0.5 and data["action"] != "listenbrainz_sync":
+            raise ValueError("Only ListenBrainz supports a 30-minute interval")
         if data["action"] == "check_updates" and hours != 6:
             raise ValueError("Update checks run every six hours")
         cron = expression(hours, data.get("start_time", "00:00"))
@@ -644,6 +649,15 @@ class Store:
                 "SELECT id,action,scope,cron,timezone FROM schedules WHERE enabled=1 AND next_run<=?",
                 (timestamp,),
             ).fetchall():
+                if action == "listenbrainz_sync":
+                    from .discovery_sources import settings
+
+                    if not settings()["mapping"]:
+                        db.execute(
+                            "UPDATE schedules SET next_run=? WHERE id=?",
+                            (next_run(cron, zone, datetime.fromisoformat(timestamp)), sid),
+                        )
+                        continue
                 if action == "check_updates":
                     from .updates import enabled
 

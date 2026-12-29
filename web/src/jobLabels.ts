@@ -1,4 +1,5 @@
 const names: Record<string, string> = {
+  listenbrainz_sync: 'Sync ListenBrainz',
   discovery_refresh: 'Refresh Discover',
   artwork_sync: 'Update Album Artwork',
   request_status: 'Refresh Request Status',

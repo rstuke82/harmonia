@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 INTERVALS = {
     0: "Disabled",
+    0.5: "Every 30 minutes",
     1: "Every hour",
     3: "Every 3 hours",
     6: "Every 6 hours",
@@ -20,6 +21,7 @@ DEFINITIONS = [
     ("file_audit", "all", "Scan Local Files", 24, "03:00", "library"),
     ("plex_scan", "all", "Scan Plex Library", 1, "00:15", "library"),
     ("lidarr_scan", "all", "Scan Lidarr Library", 1, "00:00", "library"),
+    ("listenbrainz_sync", "all", "Sync ListenBrainz", 0.5, "00:00", "metadata"),
     ("discovery_refresh", "all", "Refresh Discover", 12, "01:20", "metadata"),
     ("library_metadata_all", "all", "Refresh Library Metadata", 168, "03:30", "metadata"),
     ("sync", "all", "Sync Playlists", 24, "02:00", "playlist"),
@@ -56,6 +58,9 @@ def expression(hours, start_time="00:00"):
         raise ValueError("Choose a valid start time")
     if hours not in INTERVALS:
         raise ValueError("Choose an available interval")
+    if hours == 0.5:
+        return f"{minute % 30},{minute % 30 + 30} * * * *"
+    hours = int(hours)
     if hours == 168:
         return f"{minute} {hour} * * 0"
     return (
@@ -71,6 +76,8 @@ def expression(hours, start_time="00:00"):
 
 def hours_for(cron):
     parts = cron.split()
+    if len(parts) == 5 and parts[1] == "*" and "," in parts[0]:
+        return 0.5
     if len(parts) == 5 and parts[4] != "*":
         return 168
     for hours in (1, 3, 6, 12, 24, 168):
@@ -291,6 +298,16 @@ def rows(store, startup=None):
             task.update(playlist_count=count, excluded_count=len(playlists) - count)
     from .updates import enabled as updates_enabled
 
+    from .discovery_sources import settings
+
+    if not settings()["mapping"]:
+        for task in result:
+            if task["action"] == "listenbrainz_sync":
+                task.update(
+                    configured=False,
+                    next_run=None,
+                    disabled_reason="Set up ListenBrainz in Services",
+                )
     if not updates_enabled(store.repository):
         for task in result:
             if task["action"] == "check_updates":
@@ -372,6 +389,11 @@ def startup_check(store, action):
     from .lidarr import config as lidarr_config
 
     repo = store.repository
+    if action == "listenbrainz_sync":
+        from .discovery_sources import settings
+
+        if not settings()["mapping"]:
+            return False, None
     if action in ("plex_scan", "lidarr_scan"):
         if action == "plex_scan":
             from .inventory import identity

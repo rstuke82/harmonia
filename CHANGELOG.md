@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.128 · Beta
+
+- Replace Tracearr and Plex history reads with per-user ListenBrainz sync, optional full exports and listening trends.
+- Show Albums listened to but not in your library on Discover, sorted by plays with manual requests and Blocklist controls.
+
 ## 1.0.0.127 · Beta
 
 - Retire imported listening history, identification jobs, exports, listening trends and Last.fm. Preserve existing records and account decisions in storage.

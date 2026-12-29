@@ -7,6 +7,7 @@ import { ActionMenu } from './Controls';
 import ErrorNotice from './ErrorNotice';
 import ActionFeedback from './ActionFeedback';
 
+const listened = 'Albums listened to but not in your library';
 const path = '/api/discover/suggestions';
 export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any) => void; onLink: (a: any) => void }) {
   const user = useAccount(),
@@ -77,10 +78,29 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
         </div>
       )}
       {data?.updated_at && !data.rows.length && <p>No new albums match your preferences.</p>}
-      {['Recommended for you', 'New releases', 'Explore new artists', 'Trending now'].map((section) => {
+      {data?.listening?.plays > 0 && (
+        <details className="panel">
+          <summary>My listening trends · {data.listening.plays.toLocaleString()} plays · ListenBrainz</summary>
+          <div className="form-grid">
+            {['artists', 'albums', 'tracks'].map((k) => (
+              <div key={k}>
+                <h3>Top {k}</h3>
+                <ol>
+                  {data.listening[k].map(([name, count]: [string, number]) => (
+                    <li key={name}>
+                      {name} · {count.toLocaleString()}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+      {[listened, 'Recommended for you', 'New releases', 'Explore new artists', 'Trending now'].map((section) => {
         const rows = data?.rows.filter((a: any) => a.section === section) || [],
           limit = limits[section] || 6;
-        return rows.length ? (
+        return rows.length || (section === listened && data && (data.listening || user?.admin)) ? (
           <section key={section}>
             <div className="panel-head">
               <h2>{section}</h2>
@@ -90,6 +110,24 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                 </button>
               )}
             </div>
+            {section === listened && (
+              <p className="muted">
+                {!data.listening ? (
+                  <a href="#settings/listenbrainz">Connect ListenBrainz in Services</a>
+                ) : data.listening.pending ? (
+                  'Full history export pending. The next sync will check again.'
+                ) : !data.listening.updated ? (
+                  'Waiting for the first ListenBrainz sync.'
+                ) : (
+                  (data.listening.full ? 'Full history' : 'Recent history') +
+                  ' · Updated ' +
+                  new Date(data.listening.updated * 1000).toLocaleString() +
+                  (rows.length
+                    ? ' · Most played first'
+                    : ' · No missing albums found. Check that library scans are current.')
+                )}
+              </p>
+            )}
             <div className="discover-grid suggestion-grid">
               {rows.slice(0, limit).map((a: any) => (
                 <article className="panel album-card" key={a.history_key}>
@@ -100,7 +138,21 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                   <p>{a.artist}</p>
                   <div className="suggestion-info">
                     {section === 'New releases' && a.released && <time dateTime={a.released}>{a.released}</time>}
-                    <small className="muted">{a.recommendation_reason}</small>
+                    {section === listened ? (
+                      <>
+                        <strong>
+                          {a.plays} {a.plays === 1 ? 'play' : 'plays'} · {a.missing_tracks} missing{' '}
+                          {a.missing_tracks === 1 ? 'track' : 'tracks'}
+                        </strong>
+                        <small className="muted">
+                          First listened {new Date(a.first * 1000).toLocaleDateString()}
+                          <br />
+                          Last listened {new Date(a.last * 1000).toLocaleDateString()}
+                        </small>
+                      </>
+                    ) : (
+                      <small className="muted">{a.recommendation_reason}</small>
+                    )}
                     <small className="suggestion-source">
                       {[a.seed && data.source, a.provider].filter(Boolean).join(' · ')}
                     </small>
@@ -117,7 +169,9 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                       <span>{a.availability}</span>
                     )}
                     <ActionMenu label={'Actions for ' + a.album}>
-                      <button onClick={() => hide(a)}>Not interested</button>
+                      <button onClick={() => hide(a)}>
+                        {section === listened ? 'Ignore album' : 'Not interested'}
+                      </button>
                       <button onClick={() => hide(a, true)}>Don’t recommend this artist</button>
                       {user?.admin && <button onClick={() => onLink(a)}>Already owned · Link to Library</button>}
                     </ActionMenu>

@@ -10,7 +10,7 @@ Bring your playlists into your own music library. Harmonia matches source tracks
 
 - **Playlist syncing:** Import public Spotify and Apple Music playlists, or create playlists from text. Sync manually or on a schedule.
 - **Match review:** Compare Plex candidates, including track durations, and save manual selections. Review missing tracks, manage artist aliases, and ignore tracks or block artists.
-- **Discovery:** Find unowned albums using Tracearr or Plex history, MusicBrainz, optional ListenBrainz Radio and regional Apple Music charts. Browse recent additions and requests.
+- **Discovery:** Find unowned albums using ListenBrainz history, MusicBrainz, optional ListenBrainz Radio and regional Apple Music charts. Browse recent additions and requests.
 - **Album requests:** Find releases using MusicBrainz and request albums through an optional Lidarr integration. To verify a single request, open **Requests → ⋯ → Recheck Lidarr** as an administrator. If the album is missing, choose **Re-add to Lidarr** and review the release before confirming. Rechecking alone never adds an album.
 - **Library review:** Browse saved library inventory, review availability and associations, and investigate library issues.
 - **Multiple users:** Plex sign-in, personal playlists, administrator-managed permissions, and album request approval.
@@ -162,12 +162,11 @@ Issues provides diagnostic findings for review. An association problem, partial 
 
 ### Set up Discover
 
-1. In **Settings → Services → Tracearr**, enter the server URL and a read-only Tracearr API key. Prefer HTTPS. HTTP exposes the key to anyone who can observe that connection.
-2. Choose **Test connection & find listeners**. Match each Harmonia account to its listener, enable Tracearr and save. The Plex fallback uses local server history account IDs. The owner defaults to 1. Members without an explicit Plex mapping skip that fallback.
-3. Select the two-letter Apple Music chart country (US by default). Optionally add a ListenBrainz token for similar artists. Listeners can set their discovery range in account preferences.
-4. Run **Refresh Discover** in **Settings → Jobs & Cache**. It runs every 12 hours by default. Confirm your Plex and Lidarr scans are current before requesting albums.
-
-The worker reads up to 2,500 recent music sessions per service over 90 days. Tracearr plays must have ended and reached 30 seconds or the watched threshold. Mapped Tracearr plays take priority over Plex. The worker keeps raw sessions in memory, stores per-account recommendations and sends artist lookups to the configured MusicBrainz service and optionally ListenBrainz. It does not submit scrobbles. Charts are cached for 12 hours, artist albums for a day and related artists for a week. A refresh budgets 18 uncached album lookups across accounts. The local catalog supplies additional suggestions even without a ListenBrainz token.
+1. In **Settings → Services → ListenBrainz**, enter a separate ListenBrainz username for each listener. Keep the country setting for Apple Music charts.
+2. A username starts with the latest 1,000 listens. For full history and related artists, add the listener’s own token with their permission. Test the connection and save. Harmonia stores tokens in its server database. Protect backups accordingly.
+3. Run **Sync ListenBrainz** in **Jobs & Cache** or wait for the default 30-minute schedule. A full export may take multiple runs. Later syncs import plays newer than the last timestamp. Older backdated plays and deletions are not reconciled by incremental sync.
+4. Open **Discover → Albums listened to but not in your library**. Keep both library scans current. Request Album opens the existing review flow. Restore ignored albums in Blocklist.
+5. Run **Refresh Discover** for personalized recommendations or wait for the 12-hour refresh. Artist names may be sent to MusicBrainz and ListenBrainz Radio. Harmonia reads listening activity only from ListenBrainz and never submits plays.
 
 **Recommended for you** requires evidence of an official album. Singles, EPs, compilations, session releases and unverified suggestions are skipped. Discover excludes Various Artists and respects each listener’s Blocklist. With iTunes enrichment enabled, artwork lookups can send artist names to Apple. After updating, run **Scan Lidarr Library** for release dates and **Refresh Discover** in Jobs & Cache to rebuild suggestions.
 

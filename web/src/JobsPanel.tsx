@@ -19,6 +19,7 @@ const startupModes: Record<string, string> = {
 };
 const intervals: Record<number, string> = {
   0: 'Disabled',
+  0.5: 'Every 30 minutes',
   1: 'Every hour',
   3: 'Every 3 hours',
   6: 'Every 6 hours',
@@ -262,11 +263,13 @@ export default function JobsPanel({ jobs, refresh }: { jobs: Job[]; refresh: () 
                   value={editing.hours}
                   onChange={(e) => setEditing({ ...editing, hours: Number(e.target.value) })}
                 >
-                  {Object.entries(intervals).map(([n, label]) => (
-                    <option key={n} value={n}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(intervals)
+                    .filter(([n]) => n !== '0.5' || editing.action === 'listenbrainz_sync')
+                    .map(([n, label]) => (
+                      <option key={n} value={n}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>

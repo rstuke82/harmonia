@@ -78,7 +78,7 @@ class PolicyTests(unittest.TestCase):
             ]
         )
         for uid in ("1", "2"):
-            self.repo.put("discovery_feed", uid, {"rows": rows})
+            self.repo.put("discovery_feed", uid, {"rows": rows, "revision": "lb-initial"})
         self.repo.put("blocked_albums", "x", {"mbid": GROUP})
         self.repo.put("blocked_artists", "y", {"name": "Banned"})
         with patch.object(

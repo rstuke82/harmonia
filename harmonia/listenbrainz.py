@@ -1,0 +1,251 @@
+"""Read-only listening activity. Export jobs are polled on subsequent syncs."""
+
+import json
+import time
+from collections import Counter
+from tempfile import TemporaryFile
+from urllib.parse import quote
+from zipfile import ZipFile
+
+from . import accounts, discovery_sources as sources, jobs, network
+from .album_catalog import mbid, normalize
+from .listening_stats import played_at
+from .musicbrainz_client import USER_AGENT
+
+API = "https://api.listenbrainz.org/1/"
+SECTION = "Albums listened to but not in your library"
+NS = "listenbrainz_cache"
+
+
+def auth(entry):
+    return {"Authorization": "Token " + entry["token"]} if entry.get("token") else {}
+
+
+def recent(entry, **params):
+    path = "user/" + quote(entry["username"], safe="") + "/listens"
+    return sources.read(API + path, "ListenBrainz", auth(entry), **params)["payload"]["listens"]
+
+
+def verify(entry):
+    if entry.get("token"):
+        data = sources.read(API + "validate-token", "ListenBrainz", auth(entry))
+        if not data.get("valid") or data["user_name"].casefold() != entry["username"].casefold():
+            raise ValueError("Wrong token owner")
+    elif not isinstance(recent(entry, count=1), list):
+        raise ValueError("Invalid listens response")
+
+
+def cached(repo, uid, entry):
+    if entry:
+        saved = repo.load_one(NS, uid, {})
+        if saved.get("username") == entry["username"].casefold():
+            return saved
+        return {"username": entry["username"].casefold()}
+    return {}
+
+
+def add(state, listen):
+    stamp = int(listen["listened_at"])
+    if stamp <= 0 or stamp > time.time() + 300:
+        return
+    state["cursor"] = max(stamp, state.get("cursor", 0))
+    meta = listen["track_metadata"]
+    artist, album, title = [
+        str(meta.get(k) or "").strip()[:500] for k in ("artist_name", "release_name", "track_name")
+    ]
+    if not artist or not title:
+        return
+    key = json.dumps([normalize(v) for v in (artist, album, title)], ensure_ascii=False)
+    track = state.setdefault("tracks", {}).setdefault(
+        key, dict(artist=artist, album=album, title=title, plays=0, first=stamp, last=stamp)
+    )
+    track["plays"] += 1
+    track["first"] = min(track["first"], stamp)
+    track["last"] = max(track["last"], stamp)
+    mapping = meta.get("mbid_mapping") or {}
+    info = meta.get("additional_info") or {}
+    group = mbid(mapping.get("release_group_mbid") or info.get("release_group_mbid"))
+    release = mbid(mapping.get("release_mbid") or info.get("release_mbid"))
+    if group:
+        track["mbid"] = group
+    if release:
+        track["release"] = release
+
+
+def archive(state, fp):
+    with ZipFile(fp) as z:
+        if "user.json" not in z.namelist() or sum(i.file_size for i in z.infolist()) > 4 * 1024**3:
+            raise ValueError("Invalid export")
+        owner = json.loads(z.read("user.json"))
+        name = owner.get("user_name") or owner.get("username") or owner.get("name")
+        if name and name.casefold() != state["username"]:
+            raise ValueError("Export owner mismatch")
+        for path in z.namelist():
+            if path.startswith("listens/") and path.endswith(".jsonl"):
+                with z.open(path) as lines:
+                    for line in lines:
+                        if line.strip():
+                            add(state, json.loads(line))
+
+
+def export(entry, state):
+    verify(entry)
+    options = dict(
+        headers={"User-Agent": USER_AGENT, **auth(entry)},
+        allow_redirects=False,
+        timeout=(5, 60),
+        _service="ListenBrainz",
+        _log_body=False,
+    )
+    base = API + "export/"
+    if state.get("export_id"):
+        job = sources.read(base + str(int(state["export_id"])), "ListenBrainz", auth(entry))
+    else:
+        exports = sources.read(base + "list", "ListenBrainz", auth(entry))
+        job = next(
+            (
+                j
+                for j in exports
+                if j.get("start_time") is None
+                and j.get("end_time") is None
+                and (
+                    j["status"] in ("waiting", "in_progress")
+                    or (
+                        j["status"] == "completed"
+                        and (played_at(j.get("available_until")) or 0) > time.time()
+                        and (played_at(j.get("created")) or 0) > time.time() - 86400
+                    )
+                )
+            ),
+            None,
+        )
+        if not job:
+            result = network.post(base, **options)
+            if result.status_code not in (200, 201, 202):
+                raise ValueError("Export request failed")
+            job = result.json()
+    ident = int(job["export_id"])
+    if job["status"] in ("waiting", "in_progress"):
+        state["export_id"] = ident
+        return state
+    if job["status"] != "completed":
+        raise ValueError("Export failed")
+    full = dict(username=state["username"], full=True)
+    with (
+        network.get(base + str(ident) + "/download", stream=True, **options) as response,
+        TemporaryFile() as fp,
+    ):
+        if response.status_code != 200:
+            raise ValueError("Download failed")
+        for chunk in response.iter_content(256 * 1024):
+            fp.write(chunk)
+            if fp.tell() > 512 * 1024**2:
+                raise ValueError("Export too large")
+        fp.seek(0)
+        archive(full, fp)
+    return full
+
+
+def update(entry, state):
+    if entry.get("token") and not state.get("full"):
+        state = export(entry, state)
+        if state.get("export_id"):
+            return state
+    cursor = state.get("cursor", 0)
+    params = {"min_ts": cursor} if cursor else {}
+    for _ in range(10):
+        page = recent(entry, count=1000, **params)
+        for listen in page:
+            if int(listen["listened_at"]) > cursor:
+                add(state, listen)
+        if len(page) < 1000 or not cursor:
+            break
+        # The next window ends before the oldest timestamp already consumed.
+        oldest = min(int(item["listened_at"]) for item in page)
+        if oldest <= cursor + 1:
+            break
+        params = {"max_ts": oldest}
+    else:
+        raise ValueError("Incremental window too large")
+    state["updated"] = int(time.time())
+    return state
+
+
+def sync():
+    repo = accounts.root_repository()
+    users = sources.listeners()
+    done = waiting = failed = 0
+    for uid, entry in sources.settings()["mapping"].items():
+        if uid not in users:
+            continue
+        try:
+            state = cached(repo, uid, entry)
+            before = (
+                (state.get("cursor"), state.get("full"), state.get("export_id"))
+                if state.get("updated") or state.get("export_id")
+                else None
+            )
+            if not entry.get("token"):
+                state.pop("export_id", None)
+            state = update(entry, state)
+            if sources.settings()["mapping"].get(uid) != entry:
+                continue
+            if before != (state.get("cursor"), state.get("full"), state.get("export_id")):
+                repo.put(NS, uid, state)
+            if state.get("export_id"):
+                waiting += 1
+            else:
+                done += 1
+        except Exception as exc:
+            failed += 1
+            jobs.output(
+                "ListenBrainz sync failed (" + type(exc).__name__ + "). Previous data retained."
+            )
+    summary = f"ListenBrainz · {done} synced · {waiting} exports pending · {failed} failed"
+    if failed:
+        raise ValueError(summary)
+    return {"summary": summary}
+
+
+def discover(state):
+    artists, albums, tracks = Counter(), Counter(), Counter()
+    rows = {}
+    for t in state.get("tracks", {}).values():
+        artist, album = t["artist"], t["album"]
+        artists[artist] += t["plays"]
+        tracks[artist + " — " + t["title"]] += t["plays"]
+        if not album:
+            continue
+        albums[artist + " — " + album] += t["plays"]
+        key = (normalize(artist), normalize(album))
+        row = rows.setdefault(
+            key,
+            dict(
+                artist=artist,
+                album=album,
+                tracks=[],
+                plays=0,
+                first=t["first"],
+                last=t["last"],
+                section=SECTION,
+                provider="ListenBrainz",
+            ),
+        )
+        row["tracks"].append(t["title"])
+        row["plays"] += t["plays"]
+        row["first"] = min(t["first"], row["first"])
+        row["last"] = max(t["last"], row["last"])
+        if t.get("mbid"):
+            row["mbid"] = t["mbid"]
+        if t.get("release"):
+            row["artwork"] = "https://coverartarchive.org/release/" + t["release"] + "/front-250"
+    stats = dict(
+        plays=sum(artists.values()),
+        artists=artists.most_common(5),
+        albums=albums.most_common(5),
+        tracks=tracks.most_common(5),
+        pending=bool(state.get("export_id")),
+        updated=state.get("updated"),
+        full=bool(state.get("full")),
+    )
+    return sorted(rows.values(), key=lambda r: (-r["plays"], -r["last"])), stats
