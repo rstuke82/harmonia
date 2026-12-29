@@ -9,6 +9,7 @@ export type MBSettings = {
   cache_days: number;
   release_priority: string[];
   prefer_studio: boolean;
+  history_interval?: number;
   retries: number;
   cache_entries: number;
   capabilities: string[];
@@ -271,6 +272,18 @@ export default function MusicBrainzSettings() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              History search interval (seconds)
+              <input
+                type="number"
+                min="1.1"
+                max="60"
+                step="0.1"
+                value={value.history_interval ?? 2}
+                onChange={(e) => setValue({ ...value, history_interval: Number(e.target.value) })}
+              />
+              <small>Applies only to uncached Listening History searches. Busy servers trigger longer pauses.</small>
             </label>
             <label>
               Keep cached results

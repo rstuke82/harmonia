@@ -46,6 +46,7 @@ type Snapshot = {
     corrected: number;
     error: string;
     automatic: boolean;
+    active_job?: string;
   };
   rows: Row[];
   counts: Record<string, number>;
@@ -95,13 +96,20 @@ export default function ListeningHistory() {
         const result = await request<any>('/api/jobs/' + job);
         if (stopped) return;
         if (['queued', 'running', 'cancelling'].includes(result.status)) {
-          setMessage(result.progress || 'Checking recordings…');
-          timer = window.setTimeout(check, 3000);
+          const retry = result.status === 'queued' && result.result?.retry_at;
+          setMessage(
+            retry
+              ? result.progress + ' · Scheduled for ' + new Date(retry * 1000).toLocaleTimeString()
+              : result.progress || 'Checking recordings…',
+          );
+          timer = window.setTimeout(check, retry ? Math.max(3000, Math.min(30000, retry * 1000 - Date.now())) : 5000);
           return;
         }
         setJob('');
         await run();
-        setMessage(result.result?.summary || result.error || result.status);
+        setMessage(
+          result.error || (result.status === 'cancelled' ? result.progress : result.result?.summary) || result.status,
+        );
       } catch (e: any) {
         if (!stopped) {
           setJob('');
@@ -184,6 +192,7 @@ export default function ListeningHistory() {
       if (action === '/preview') setPreview(result);
       else {
         setData(result);
+        if (result.feedback?.active_job) setJob(result.feedback.active_job);
         setPreview(undefined);
       }
       if (action === '/import') setMessage('Snapshot imported. No albums requested.');
