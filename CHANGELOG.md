@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.122 · Beta
+
+- Replace Last.fm discovery with account-specific Listening History. Retire its credential and schedule while retaining cached records and shared Discover features.
+- Preview manual or owner-mounted CSV snapshots, skip identical files and preserve decisions by track key.
+- Match against saved inventories, filter pending plays and review album requests before submission.
+
 ## 1.0.0.121 · Beta
 
 - Show Lidarr availability before album requests, with an explicit retry when status is unknown.

@@ -31,7 +31,7 @@ Optional integrations:
 | Integration | Purpose |
 | --- | --- |
 | Lidarr | Album requests, download/import status, and additional library and track identity information |
-| Last.fm | Recommendations and listening-history features |
+| Listening History | Private CSV snapshots of pending plays |
 | Local music mount | File scanning and duplicate diagnostics |
 
 Lidarr and local filesystem access are not required for basic Plex playlist syncing. MusicBrainz supplies release metadata; an optional metadata mirror can be configured in Settings.
@@ -174,7 +174,33 @@ The worker reads up to 2,500 recent music sessions per service over 90 days. Tra
 
 In **Issues**, run **Scan Files** and filter **Quality → 24-bit FLAC**. Harmonia reads stream bit depth even when filenames omit it. Older FLAC entries without bit depth are checked again. Unknown depths stay unflagged. The check leaves files and downloads alone. Rescan after replacing files to clear findings.
 
-Use the album menu to dismiss a recommendation or artist. Restore exclusions in **Blocklist**. Saved Last.fm settings, feeds and history remain available independently.
+Use the album menu to dismiss a recommendation or artist. Restore exclusions in **Blocklist**.
+
+### Listening History
+
+Open **Listening History** (under **More** on mobile). Choose a UTF-8 CSV up to 8 MiB and 50,000 rows. Review matches, changes and omissions before choosing **Import snapshot**. Use this exact header.
+
+```csv
+track_key,artist,album,title,events,sources,earliest,latest
+```
+
+Use a unique persistent key per row, semicolon-separated sources and Unix seconds. Each snapshot replaces pending play counts. Omitted keys leave the active list and keep their decisions and request links. A header-only file clears the active list. Identical bytes skip import. Imported source labels such as lastfm are historical provenance. The upgrade removes the Last.fm API key and refresh schedule while retaining previously saved history and metadata.
+
+Matching reads the current account’s Plex inventory and shared Lidarr cache. Open the page after a scan or choose **Recheck library matches**. A missing artist requires review. Choose a Plex recording or ignore and restore tracks locally. **Find album** opens the existing MusicBrainz and Lidarr flow. Known missing Lidarr albums can be selected for a confirmed batch. Existing permissions and approval rules apply. The external ledger handles playback timestamps. Harmonia never edits the Plex database.
+
+For optional owner imports, merge these lines into the existing service in Compose. Mount a dedicated directory containing only the snapshot, readable by the container. Publish complete files by atomic replacement.
+
+```yaml
+services:
+  harmonia:
+    volumes:
+      - /opt/harmonia/history:/history:ro
+    environment:
+      HARMONIA_HISTORY_FILE: /history/history-discovery.csv
+      HARMONIA_HISTORY_AUTO_IMPORT: "0"
+```
+
+Recreate the container and choose **Preview server file**. Set the optional switch to "1" to replace the owner snapshot after successful owner Plex scans when the file changes. This bypasses manual snapshot confirmation. It never submits album requests.
 
 In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.
 
@@ -201,7 +227,7 @@ For timely import updates, configure Lidarr's webhook using the endpoint and aut
 
 ## Configuration and storage
 
-Configure Plex, Lidarr, matching preferences, users, and scheduled tasks through the web interface. Last.fm API access is disabled by default, including on upgrades. Saved Last.fm history, recommendations, artist metadata and credentials are retained; no Last.fm subscription is required for the rest of Harmonia. Administrators with working API access can explicitly enable it again in Settings. Update notifications can be disabled in Settings → About. Connection credentials belong in Harmonia Settings, not in a public Compose file.
+Configure Plex, Lidarr, matching preferences, users, and scheduled tasks through the web interface. Update notifications can be disabled in Settings → About. Connection credentials belong in Harmonia Settings, not in a public Compose file.
 
 | Setting | Purpose |
 | --- | --- |

@@ -1,6 +1,10 @@
-# Audit status — build 1.0.0.121
+# Audit status — build 1.0.0.122
 
 The code changes for the tracked findings are implemented. A new vulnerability scan of this exact build remains pending in the GitHub Actions release workflow. This is not a clean-scan result.
+
+## Build 122
+
+History requires a browser session. Imports are account-scoped, bounded and validated before replacement. Only the owner can use the operator-configured file. No upload chooses a server path. Automatic imports default off. Plex and Lidarr matching uses inventory snapshots without acquisition or playback writes.
 
 ## Build 120
 
