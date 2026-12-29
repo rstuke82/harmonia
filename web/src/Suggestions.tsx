@@ -114,6 +114,8 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
               <p className="muted">
                 {!data.listening ? (
                   <a href="#settings/listenbrainz">Connect ListenBrainz in Services</a>
+                ) : data.listening.deferred ? (
+                  'Showing recent listens. ListenBrainz could not provide full history. Harmonia will retry next sync.'
                 ) : data.listening.pending ? (
                   'Full history export pending. The next sync will check again.'
                 ) : !data.listening.updated ? (

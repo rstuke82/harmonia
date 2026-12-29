@@ -63,6 +63,12 @@ def merged(body):
     return dict(provider="listenbrainz", mapping=mapping, country=body.country.upper())
 
 
+class ServiceError(ValueError):
+    def __init__(self, service, status):
+        self.status = status
+        super().__init__(f"{service} returned HTTP {status}")
+
+
 def read(url, service, headers=None, **params):
     response = network.get(
         url,
@@ -75,7 +81,7 @@ def read(url, service, headers=None, **params):
         _safe_path="/1/user/.../listens" if service == "ListenBrainz" and "/user/" in url else None,
     )
     if response.status_code != 200:
-        raise ValueError(f"{service} returned HTTP {response.status_code}")
+        raise ServiceError(service, response.status_code)
     return response.json()
 
 

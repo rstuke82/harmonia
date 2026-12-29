@@ -89,7 +89,6 @@ def archive(state, fp):
 
 
 def export(entry, state):
-    verify(entry)
     options = dict(
         headers={"User-Agent": USER_AGENT, **auth(entry)},
         allow_redirects=False,
@@ -122,7 +121,7 @@ def export(entry, state):
         if not job:
             result = network.post(base, **options)
             if result.status_code not in (200, 201, 202):
-                raise ValueError("Export request failed")
+                raise sources.ServiceError("ListenBrainz", result.status_code)
             job = result.json()
     ident = int(job["export_id"])
     if job["status"] in ("waiting", "in_progress"):
@@ -136,7 +135,7 @@ def export(entry, state):
         TemporaryFile() as fp,
     ):
         if response.status_code != 200:
-            raise ValueError("Download failed")
+            raise sources.ServiceError("ListenBrainz", response.status_code)
         for chunk in response.iter_content(256 * 1024):
             fp.write(chunk)
             if fp.tell() > 512 * 1024**2:
@@ -148,9 +147,19 @@ def export(entry, state):
 
 def update(entry, state):
     if entry.get("token") and not state.get("full"):
-        state = export(entry, state)
-        if state.get("export_id"):
-            return state
+        verify(entry)
+        try:
+            state = export(entry, state)
+        except (sources.ServiceError, network.Timeout, network.ConnectionError) as exc:
+            if isinstance(exc, sources.ServiceError) and not 500 <= exc.status < 600:
+                raise
+            detail = str(exc) if isinstance(exc, sources.ServiceError) else type(exc).__name__
+            jobs.output(
+                f"Full export deferred ({detail}). Checking recent listens. Will retry the export next sync."
+            )
+            state["deferred"] = True
+        else:
+            state.pop("deferred", None)
     cursor = state.get("cursor", 0)
     params = {"min_ts": cursor} if cursor else {}
     for _ in range(10):
@@ -174,34 +183,46 @@ def update(entry, state):
 def sync():
     repo = accounts.root_repository()
     users = sources.listeners()
-    done = waiting = failed = 0
+    done = waiting = deferred = failed = 0
     for uid, entry in sources.settings()["mapping"].items():
         if uid not in users:
             continue
         try:
             state = cached(repo, uid, entry)
             before = (
-                (state.get("cursor"), state.get("full"), state.get("export_id"))
+                (
+                    state.get("cursor"),
+                    state.get("full"),
+                    state.get("export_id"),
+                    state.get("deferred"),
+                )
                 if state.get("updated") or state.get("export_id")
                 else None
             )
             if not entry.get("token"):
                 state.pop("export_id", None)
+                state.pop("deferred", None)
             state = update(entry, state)
             if sources.settings()["mapping"].get(uid) != entry:
                 continue
-            if before != (state.get("cursor"), state.get("full"), state.get("export_id")):
+            if before != (
+                state.get("cursor"),
+                state.get("full"),
+                state.get("export_id"),
+                state.get("deferred"),
+            ):
                 repo.put(NS, uid, state)
-            if state.get("export_id"):
+            done += 1
+            if state.get("deferred"):
+                deferred += 1
+            elif state.get("export_id"):
                 waiting += 1
-            else:
-                done += 1
         except Exception as exc:
             failed += 1
             jobs.output(
                 "ListenBrainz sync failed (" + type(exc).__name__ + "). Previous data retained."
             )
-    summary = f"ListenBrainz · {done} synced · {waiting} exports pending · {failed} failed"
+    summary = f"ListenBrainz · {done} synced · {waiting} exports pending · {deferred} exports deferred · {failed} failed"
     if failed:
         raise ValueError(summary)
     return {"summary": summary}
@@ -244,6 +265,7 @@ def discover(state):
         artists=artists.most_common(5),
         albums=albums.most_common(5),
         tracks=tracks.most_common(5),
+        deferred=bool(state.get("deferred")),
         pending=bool(state.get("export_id")),
         updated=state.get("updated"),
         full=bool(state.get("full")),

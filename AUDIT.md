@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.128
+# Audit status — build 1.0.0.129
+
+## Build 129
+
+Tested simulated export failures and recovery paths. Public recent listens checked live. Authenticated exports require deployment verification.
 
 ## Build 128
 

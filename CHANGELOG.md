@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0.129 · Beta
+
+- Sync recent ListenBrainz plays while full exports are pending or temporarily unavailable. Retry deferred exports on the next sync and show partial coverage in Discover.
+
 ## 1.0.0.128 · Beta
 
 - Replace Tracearr and Plex history reads with per-user ListenBrainz sync, optional full exports and listening trends.

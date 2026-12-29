@@ -128,6 +128,35 @@ class DiscoveryTests(unittest.TestCase):
             self.assertTrue(full["full"])
             self.assertEqual(lb.discover(full)[1]["plays"], 2)
 
+    def test_export_502_syncs_recent_and_retries_without_duplicates(self):
+        self.cfg["mapping"] = {"10": dict(username="Alice", token="private")}
+        self.repo.put("discovery_settings", "services", self.cfg)
+        ok = Mock(status_code=200)
+        ok.json.return_value = {"valid": True, "user_name": "Alice"}
+        plays = Mock(status_code=200)
+        plays.json.return_value = {"payload": {"listens": [self.listen()]}}
+        with patch.object(
+            lb.network, "get", side_effect=[ok, Mock(status_code=502), plays] * 2
+        ) as get:
+            for _ in range(2):
+                self.assertIn("1 exports deferred", lb.sync()["summary"])
+            self.assertTrue(get.call_args_list[1].args[0].endswith("/export/list"))
+            self.assertEqual(get.call_args.kwargs["params"]["min_ts"], 100)
+        stats = lb.discover(self.repo.load_one(lb.NS, "10"))[1]
+        self.assertTrue(stats["deferred"])
+        self.assertFalse(stats["full"])
+        self.assertEqual(stats["plays"], 1)
+
+    def test_export_auth_failure_is_not_masked(self):
+        with (
+            patch.object(lb, "verify"),
+            patch.object(src, "read", side_effect=src.ServiceError("ListenBrainz", 403)),
+            patch.object(lb, "recent") as recent,
+            self.assertRaises(src.ServiceError),
+        ):
+            lb.update({"token": "invalid"}, {})
+        recent.assert_not_called()
+
     def test_sync_failure_preserves_saved_data(self):
         with patch.object(lb, "recent", return_value=[self.listen()]):
             lb.sync()
