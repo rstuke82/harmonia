@@ -20,9 +20,7 @@ ACTIONS = {
     "file_audit_duplicates",
     "library_metadata",
     "library_metadata_all",
-    "history_identify",
     "discovery_refresh",
-    "lastfm_refresh",
     "artist_metadata",
     "local_scan",
     "local_catalog",
@@ -72,9 +70,7 @@ WORKER_ACTIONS = {
     "metadata": {
         "library_metadata",
         "library_metadata_all",
-        "history_identify",
         "discovery_refresh",
-        "lastfm_refresh",
         "artist_metadata",
         "local_catalog",
     },
@@ -519,14 +515,14 @@ class Store:
         with self.repository.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT id FROM jobs WHERE status='queued' AND (? IS NULL OR id=?) AND (action!='history_identify' OR COALESCE(json_extract(result,'$.retry_at'),0)<=?) ORDER BY created_at LIMIT 1",
-                (job_id, job_id, time.time()),
+                "SELECT id FROM jobs WHERE status='queued' AND (? IS NULL OR id=?) ORDER BY created_at LIMIT 1",
+                (job_id, job_id),
             ).fetchone()
             if not row:
                 return None
             db.execute(
-                "UPDATE jobs SET status='running',started_at=CASE WHEN action='history_identify' THEN COALESCE(started_at,?) ELSE ? END,progress='Starting' WHERE id=?",
-                (now(), now(), row[0]),
+                "UPDATE jobs SET status='running',started_at=?,progress='Starting' WHERE id=?",
+                (now(), row[0]),
             )
             timestamp = now()
             action = db.execute("SELECT action FROM jobs WHERE id=?", (row[0],)).fetchone()[0]
@@ -565,7 +561,6 @@ class Store:
             "plex_scan",
             "lidarr_scan",
             "discovery_refresh",
-            "lastfm_refresh",
             "library_metadata_all",
             "reconcile",
             "retry_missing",
@@ -658,15 +653,6 @@ class Store:
                             (next_run(cron, zone, datetime.fromisoformat(timestamp)), sid),
                         )
                         continue
-                if action == "lastfm_refresh":
-                    from .discover import lastfm_enabled
-
-                    if not lastfm_enabled(self.repository):
-                        db.execute(
-                            "UPDATE schedules SET next_run=? WHERE id=?",
-                            (next_run(cron, zone, datetime.fromisoformat(timestamp)), sid),
-                        )
-                        continue
                 from .accounts import scheduled_members
 
                 scheduled_members(action, sid)
@@ -751,10 +737,12 @@ class Context:
             raise Cancelled()
 
 
-def recover_history(db):
+def stop_retired_jobs(db):
     db.execute(
-        "UPDATE jobs SET status='queued',progress='Partially completed · resuming after restart' WHERE status='running' AND action='history_identify' AND COALESCE(cancel_requested,0)=0"
+        "UPDATE jobs SET status='cancelled',finished_at=?,progress='Feature retired' WHERE action IN ('history_identify','lastfm_refresh') AND status IN ('queued','running','cancelling')",
+        (now(),),
     )
+    db.execute("DELETE FROM schedules WHERE action IN ('history_identify','lastfm_refresh')")
 
 
 class Manager:
@@ -778,13 +766,10 @@ class Manager:
         from .api_v1 import coalesce_queued_lidarr_webhooks
         from .lidarr_downloads import coalesce_queued_album_finalizers
 
-        from .listening_history import retire_discovery
-
-        retire_discovery(self.store.repository)
         coalesce_queued_lidarr_webhooks(self.store.repository)
         coalesce_queued_album_finalizers(self.store.repository)
         with self.store.repository.connect() as db:
-            recover_history(db)
+            stop_retired_jobs(db)
             interrupted = [
                 r[0]
                 for r in db.execute("SELECT id FROM jobs WHERE status IN ('running','cancelling')")
@@ -801,7 +786,7 @@ class Manager:
 
         for _user, member_store in member_stores():
             with member_store.repository.connect() as db:
-                recover_history(db)
+                stop_retired_jobs(db)
                 db.execute(
                     "UPDATE jobs SET status='interrupted',error='Server restarted; review before retrying',finished_at=? WHERE status IN ('running','cancelling')",
                     (now(),),
@@ -902,12 +887,6 @@ class Manager:
                             for user, store, pending in planned:
                                 account = str(store.repository.directory)
                                 action = pending["action"]
-                                if (
-                                    action == "history_identify"
-                                    and (pending.get("result") or {}).get("retry_at", 0)
-                                    > time.time()
-                                ):
-                                    continue
                                 if action == "lidarr_webhook":
                                     from .api_v1 import catalog_batch_wait_seconds
 
@@ -1048,24 +1027,6 @@ class Manager:
             ):
                 result = api.execute_job(job["action"], job["payload"])
             ctx.checkpoint()
-            if job["action"] == "history_identify" and result.get("retry_at"):
-                with store.repository.connect() as db:
-                    if not db.execute(
-                        "UPDATE jobs SET status='queued',progress=?,result=? WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
-                        (result["summary"], json.dumps(result), job["id"]),
-                    ).rowcount:
-                        raise Cancelled()
-                store.event(job["id"], result["summary"], "stage")
-                return
-            if job["action"] == "history_identify" and result.get("partial"):
-                store.update(
-                    job["id"],
-                    status="interrupted",
-                    progress=result["summary"],
-                    result=result,
-                    finished_at=now(),
-                )
-                return
             store.update(
                 job["id"],
                 status="completed",
@@ -1088,13 +1049,6 @@ class Manager:
             )
             api._record_log("ERROR", job["action"], message)
         except Cancelled:
-            if job["action"] == "history_identify" and self.stop.is_set():
-                with store.repository.connect() as db:
-                    if db.execute(
-                        "UPDATE jobs SET status='queued',progress='Partially completed · resuming after restart' WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
-                        (job["id"],),
-                    ).rowcount:
-                        return
             store.update(
                 job["id"],
                 status="cancelled",

@@ -301,7 +301,7 @@ class Build79Tests(unittest.TestCase):
         from harmonia.job_labels import NAMES, action_name
 
         self.assertFalse(ACTIONS - set(NAMES))
-        self.assertEqual(action_name("lastfm_refresh"), "Refresh Last.fm Discovery")
+        self.assertNotIn("lastfm_refresh", ACTIONS)
         self.assertEqual(action_name("historical_unknown_job"), "Historical Unknown Job")
 
     def test_failed_write_restores_repeats_through_real_queue_path(self):

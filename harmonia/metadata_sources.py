@@ -8,26 +8,24 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 SOURCE_DEFAULTS = {
-    "artist_description": ["lastfm", "musicbrainz"],
+    "artist_description": ["musicbrainz"],
     "artist_portrait": ["plex", "fanart", "apple"],
     "artist_hero": ["plex", "fanart"],
-    "genres": ["apple", "musicbrainz", "lastfm"],
+    "genres": ["apple", "musicbrainz"],
     "album_artwork": ["plex", "coverartarchive", "fanart", "apple"],
     "release_date": ["musicbrainz", "apple"],
-    "popular_tracks": ["lastfm"],
 }
 
 
 class Preferences(BaseModel):
     artist_identity: Literal["musicbrainz"] = "musicbrainz"
     album_identity: Literal["auto", "lidarr", "musicbrainz"] = "auto"
-    artist_description: Literal["auto", "lastfm", "musicbrainz", "none"] = "auto"
+    artist_description: Literal["auto", "musicbrainz", "none"] = "auto"
     artist_portrait: Literal["auto", "apple", "fanart", "plex", "none"] = "auto"
     artist_hero: Literal["auto", "plex", "fanart", "apple", "none"] = "auto"
-    genres: Literal["auto", "apple", "musicbrainz", "lastfm", "none"] = "auto"
+    genres: Literal["auto", "apple", "musicbrainz", "none"] = "auto"
     album_artwork: Literal["auto", "plex", "fanart", "apple", "coverartarchive", "none"] = "auto"
     release_date: Literal["auto", "musicbrainz", "apple", "none"] = "auto"
-    popular_tracks: Literal["auto", "lastfm", "none"] = "auto"
     source_order: dict[str, list[str]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -47,7 +45,13 @@ class Preferences(BaseModel):
 
 
 def settings(repo):
-    return Preferences(**repo.load("metadata_sources").get("settings", {})).model_dump()
+    return Preferences(
+        **{
+            k: v
+            for k, v in repo.load("metadata_sources").get("settings", {}).items()
+            if v != "lastfm"
+        }
+    ).model_dump()
 
 
 def order(prefs, field):
@@ -158,7 +162,6 @@ def register(app):
     def get_settings():
         admin()
         repo = root_repository()
-        from .discover import lastfm_enabled
 
         value = settings(repo)
         for field in SOURCE_DEFAULTS:
@@ -171,14 +174,13 @@ def register(app):
                 "musicbrainz": True,
                 "apple": True,
                 "plex": True,
-                "lastfm": lastfm_enabled(repo),
                 "fanart": fanart_configured(repo),
             },
             "priorities": {
-                "artist_description": "Last.fm → MusicBrainz annotation",
+                "artist_description": "MusicBrainz annotation",
                 "artist_portrait": "Plex → Fanart.tv → Apple Music",
                 "artist_hero": "Plex → Fanart.tv background → solid color",
-                "genres": "Apple Music → MusicBrainz → Last.fm",
+                "genres": "Apple Music → MusicBrainz",
                 "album_artwork": "Plex → Cover Art Archive → Fanart.tv → Apple Music",
                 "release_date": "MusicBrainz → Apple Music",
             },

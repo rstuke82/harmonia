@@ -125,8 +125,6 @@ def request(method, url, **kwargs):
         if "spotify" in host
         else "Apple Music"
         if any(s in host for s in ("apple.com", "itunes", "mzstatic"))
-        else "Last.fm"
-        if host == "ws.audioscrobbler.com"
         else "MusicBrainz"
         if host == "musicbrainz.org"
         else "Fanart.tv"

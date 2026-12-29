@@ -1,8 +1,22 @@
 # To do
 
-## After Build 126
+## Outstanding work across the listening history transition
 
-- Build 127 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+- [ ] Show a numeric Ready to Sync playlist badge and hide it at zero.
+- [ ] Restore playlist scroll position, sorting, filters and track review context.
+- [ ] Use cached Lidarr availability before album requests.
+- [ ] Audit and eliminate redundant Lidarr API requests.
+- [ ] Update affected cache entries after successful album requests.
+- [ ] Improve return navigation after requesting an album without a full reload.
+- [ ] Compare Recheck Missing Tracks frequency with lightweight Health Checks and event-driven updates.
+- [ ] Display Lidarr presence, availability and monitoring status before submission.
+
+- [ ] Review job event retention and disk use separately. Preserve job summaries and investigate high-volume jobs before any cleanup.
+- [ ] Future ListenBrainz integration via Multi-Scrobbler for Apple Music, Plex and Plexamp. Plan authentication, initial and incremental sync, caching, first and last plays, counts, missing music, artist and recording identification, approved requests and feedback to the external ledger. Never write directly to Plex databases.
+
+## After Build 127
+
+- Future · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
 
 ## Build 125 completed
 

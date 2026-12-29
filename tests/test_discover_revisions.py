@@ -20,7 +20,7 @@ class DiscoverRevisions(unittest.TestCase):
                     }
                 )
                 self.assertEqual(before, saved_views.revision(repo, saved_views.DISCOVER))
-                repo.save({"lastfm_recommendations": {"user": {"rows": []}}})
+                repo.save({"blocked_albums": {"user": {"rows": []}}})
                 after = saved_views.revision(repo, saved_views.DISCOVER)
                 self.assertNotEqual(before, after)
                 repo.save({"inventory": {"lidarr": {"rows": []}}})

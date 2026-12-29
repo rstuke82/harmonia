@@ -317,7 +317,6 @@ def _record_log(level, operation, message, config=None, *, _console=True):
                 "iTunes",
                 "Spotify",
                 "Fanart.tv",
-                "Last.fm",
             }
             else None
         )
@@ -1597,7 +1596,6 @@ def startup_views_settings(request: StartupViewsRequest):
 class ScheduleRequest(BaseModel):
     action: Literal[
         "discovery_refresh",
-        "lastfm_refresh",
         "file_audit",
         "local_scan",
         "sync",
@@ -1953,11 +1951,6 @@ def run_schedule(schedule_id: str):
         raise HTTPException(404, "Schedule not found")
     if schedule["action"] in ("sync", "health") and schedule["scope"] != "all":
         raise HTTPException(410, "This task has been retired")
-    if schedule["action"] == "lastfm_refresh":
-        from .discover import lastfm_enabled
-
-        if not lastfm_enabled():
-            raise HTTPException(409, "Last.fm API access is disabled or not configured.")
     from .tasks import payload
 
     data = payload(schedule)
@@ -2091,10 +2084,6 @@ def _health_batch(playlists, config):
 
 
 def execute_job(action, payload):
-    if action == "history_identify":
-        from .history_identifications import execute
-
-        return execute(payload)
     if action == "recheck_missing":
         from .missing_recheck import execute
 
@@ -2138,10 +2127,6 @@ def execute_job(action, payload):
         from .discovery_feed import refresh
 
         return refresh()
-    if action == "lastfm_refresh":
-        from .discover import refresh_lastfm
-
-        return refresh_lastfm()
     if action in ("local_scan", "local_catalog", "artist_metadata"):
         return {
             "summary": "Local catalog retired. Use Library for Lidarr albums and File Tools for path mappings."
@@ -2874,9 +2859,6 @@ def _register_routes():
     from .discover import register as register_discover
 
     register_discover(app)
-    from .listening_history import register as register_history
-
-    register_history(app)
     from .discovery_feed import register as register_suggestions
 
     register_suggestions(app)

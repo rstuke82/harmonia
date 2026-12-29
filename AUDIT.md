@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.126
+# Audit status — build 1.0.0.127
+
+## Build 127
+
+Retire history and Last.fm jobs on startup for the owner and members. Historical state remains dormant. Legacy album choices and exclusions continue to apply. No playback database changes.
 
 ## Build 126
 

@@ -104,32 +104,8 @@ def blocked(row, *, artist_rules=None, album_rules=None):
     return artist_blocked or album_blocked
 
 
-def history_ignored(row, rules):
-    """History exclusions survive artwork changes and compilation credit shifts."""
-    title = normalize(row.get("album", ""))
-    credits = {
-        normalize(name) for name in [row.get("artist", ""), *(row.get("artists") or [])] if name
-    }
-    for rule in rules:
-        if row.get("mbid") and rule.get("mbid"):
-            if row["mbid"] == rule["mbid"]:
-                return True
-            continue
-        if title != normalize(rule.get("album", "")):
-            continue
-        previous = {
-            normalize(name)
-            for name in [rule.get("artist", ""), *(rule.get("artists") or [])]
-            if name
-        }
-        if credits & previous:
-            return True
-    return False
-
-
 def register(app):
     class Preferences(BaseModel):
-        lastfm_username: str = Field(default="", max_length=100)
         hide_available: bool = False
         discovery_mode: str = Field(default="medium", pattern="^(easy|medium|hard)$")
 
@@ -189,33 +165,3 @@ def register(app):
         with personal_repository().connect() as db:
             db.execute("DELETE FROM state WHERE namespace='blocked_albums' AND key=?", (key,))
         return {"removed": True}
-
-    class IgnoredHistoryAlbum(Album):
-        artists: list[str] = Field(default_factory=list, max_length=50)
-        history_key: str = Field(default="", max_length=64)
-
-    @app.get("/api/discover/history-ignored")
-    def history_exclusions():
-        return [
-            {"id": key, **value}
-            for key, value in personal_repository().load("lastfm_history_ignored").items()
-        ]
-
-    @app.post("/api/discover/history-ignored")
-    def ignore_history_album(body: IgnoredHistoryAlbum):
-        if not body.album.strip() or not body.artist.strip():
-            raise HTTPException(422, "Enter an album and artist.")
-        value = body.model_dump()
-        key = hashlib.sha256(
-            (body.mbid or (normalize(body.artist) + "|" + normalize(body.album))).encode()
-        ).hexdigest()
-        state_put(personal_repository(), "lastfm_history_ignored", key, value)
-        return {"id": key, **value}
-
-    @app.delete("/api/discover/history-ignored/{key}")
-    def restore_history_album(key: str):
-        with personal_repository().connect() as db:
-            db.execute(
-                "DELETE FROM state WHERE namespace='lastfm_history_ignored' AND key=?", (key,)
-            )
-        return {"restored": True}

@@ -7,7 +7,7 @@ import time
 CACHE_GROUPS = {
     "library_views": (),
     "musicbrainz": ("musicbrainz_cache", "library_artist_catalog", "library_artist_metadata"),
-    "metadata": ("library_lastfm_artist_metadata", "local_artist_enrichment"),
+    "metadata": ("local_artist_enrichment",),
     "artwork": ("fanart_cache",),
     "inventories": ("inventory", "inventory_links"),
     "file_audit": ("file_audit",),

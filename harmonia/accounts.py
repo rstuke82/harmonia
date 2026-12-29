@@ -770,7 +770,7 @@ def member_stores():
 
 
 def scheduled_members(action, schedule_id):
-    if action not in ("sync", "health", "lastfm_refresh"):
+    if action not in ("sync", "health"):
         return 0
     from .config import Config
     from .sync_policy import eligible
@@ -782,13 +782,6 @@ def scheduled_members(action, schedule_id):
                 j["action"] == action and j["status"] in ("queued", "running", "cancelling")
                 for j in store.list()
             ):
-                continue
-            if action == "lastfm_refresh":
-                from .user_preferences import preferences
-
-                if preferences().get("lastfm_username", "").strip():
-                    store.enqueue(action, {}, schedule_id)
-                    count += 1
                 continue
             playlists = Config(read_only=True, namespaces=[]).config.get("playlists", [])
             if action == "sync":

@@ -16,7 +16,6 @@ export const destinations = (admin: boolean) => {
   const user = getAccount();
   return [
     'discover',
-    'listening',
     'library',
     ...(admin || user?.can_library_issues ? ['issues'] : []),
     'playlists',
@@ -26,13 +25,7 @@ export const destinations = (admin: boolean) => {
   ];
 };
 const label = (p: string) =>
-  p === 'listening'
-    ? 'Listening History'
-    : p === 'issues'
-      ? 'Issues'
-      : p === 'settings/users'
-        ? 'Users'
-        : p[0].toUpperCase() + p.slice(1);
+  p === 'issues' ? 'Issues' : p === 'settings/users' ? 'Users' : p[0].toUpperCase() + p.slice(1);
 const selected = (p: string, page: string) =>
   p === 'playlists'
     ? ['playlists', 'playlist'].includes(page)
@@ -65,9 +58,7 @@ function Destination({
         location.hash = to;
       }}
     >
-      <Icon
-        name={to === 'listening' ? 'activity' : to === 'issues' ? 'missing' : to === 'settings/users' ? 'users' : to}
-      />
+      <Icon name={to === 'issues' ? 'missing' : to === 'settings/users' ? 'users' : to} />
       <span>{label(to)}</span>
       {badge > 0 && (
         <b className="nav-count" aria-label={`${badge} ${attention ? 'requests need attention' : 'active downloads'}`}>

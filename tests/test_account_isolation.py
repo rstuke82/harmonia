@@ -482,10 +482,10 @@ class MultiUser(unittest.TestCase):
     def test_lastfm_key_not_returned(self):
         self.repo.save({"lastfm": {"settings": {"api_key": "LASTFM_SECRET"}}})
         status, body = asyncio.run(self.http("/api/settings/lastfm", user=self.admin))
-        self.assertEqual(status, 200)
+        self.assertEqual(status, 404)
         self.assertNotIn(b"LASTFM_SECRET", body)
         status, _ = asyncio.run(self.http("/api/settings/lastfm", user=self.a))
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 404)
 
     def test_cross_account_job_endpoints_are_not_found(self):
         with accounts.as_user(self.a):

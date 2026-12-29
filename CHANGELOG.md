@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.127 · Beta
+
+- Retire imported listening history, identification jobs, exports, listening trends and Last.fm. Preserve existing records and account decisions in storage.
+- Keep Discover album linking on the shared library search and preserve manual album requests.
+
 ## 1.0.0.126 · Beta
 
 - Test saved MusicBrainz mirrors independently of public search. Show individual timings and retain previous capabilities during temporary outages.

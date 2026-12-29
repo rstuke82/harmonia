@@ -31,7 +31,6 @@ Optional integrations:
 | Integration | Purpose |
 | --- | --- |
 | Lidarr | Album requests, download/import status, and additional library and track identity information |
-| Listening History | Private CSV snapshots of pending plays |
 | Local music mount | File scanning and duplicate diagnostics |
 
 Lidarr and local filesystem access are not required for basic Plex playlist syncing. MusicBrainz supplies release metadata; an optional metadata mirror can be configured in Settings.
@@ -176,66 +175,11 @@ In **Issues**, run **Scan Files** and filter **Quality → 24-bit FLAC**. Harmon
 
 Use the album menu to dismiss a recommendation or artist. Restore exclusions in **Blocklist**.
 
-### Listening History
-
-Open **Listening History** (under **More** on mobile). Choose a UTF-8 CSV up to 8 MiB and 50,000 rows. Review matches, changes and omissions before choosing **Import snapshot**. Use this exact header.
-
-```csv
-track_key,artist,album,title,events,sources,earliest,latest
-```
-
-Use a unique persistent key per row, semicolon-separated sources and Unix seconds. Each snapshot replaces pending play counts. Omitted keys leave the active list and keep their decisions and request links. A header-only file clears the active list. Identical bytes skip import. Imported source labels such as lastfm are historical provenance. The upgrade removes the Last.fm API key and refresh schedule while retaining previously saved history and metadata.
-
-Matching reads the current account’s Plex inventory and shared Lidarr cache. Open the page after a scan or choose **Recheck library matches**. A missing artist requires review. Choose a Plex recording or ignore and restore tracks locally. **Find album** opens the existing MusicBrainz and Lidarr flow. Known missing Lidarr albums can be selected for a confirmed batch. Existing permissions and approval rules apply. The external ledger handles playback timestamps. Harmonia never edits the Plex database.
-
-For optional owner imports, merge these lines into the existing service in Compose. Mount a dedicated directory containing only the snapshot, readable by the container. Publish complete files by atomic replacement.
-
-```yaml
-services:
-  harmonia:
-    volumes:
-      - /opt/harmonia/history:/history:ro
-    environment:
-      HARMONIA_HISTORY_FILE: /history/history-discovery.csv
-      HARMONIA_HISTORY_AUTO_IMPORT: "0"
-```
-
-Recreate the container and choose **Preview server file**. Set the optional switch to "1" to replace the owner snapshot after successful owner Plex scans when the file changes. This bypasses manual snapshot confirmation. It never submits album requests.
-
-#### Recording identification and feedback
-
-Start with **Identify All**. The background job checks saved Plex and Lidarr tracks and previous confirmations. It can automatically confirm a unique exact Plex match with a known artist and album. Missing artists require album and title evidence and manual confirmation. The high-confidence filter allows selection by page. Review alternate versions individually. **Find correction** shows alternatives for a confirmed track. Replacing a confirmation advances its timestamp. A local Plex selection alone is separate from ledger confirmation.
-
-For an optional second pass enable MusicBrainz and choose **Recheck Unresolved**. Lookups can send title, artist and album to the configured provider or public MusicBrainz. They use a seven-day per-account cache and the shared public rate limiter. A large run can take hours. Under **Settings → MusicBrainz**, a configured mirror with recording search handles Listening History by default. Empty results are cached. Separate opt-ins allow public fallback for empty responses and unavailable mirrors. Without a configured mirror the public service is used. **Search unresolved on public MusicBrainz** explicitly bypasses the mirror after confirmation. Mirror and public history intervals default to one and two seconds respectively. Each search counts once, with individual mirror and public calls reported separately. Normal interactive album searches retain their existing fallback rules.
-
-Isolated timeouts and temporary failures go to the end of the run. Repeated failures, rate limiting or an explicit retry delay can pause it earlier. Harmonia releases the worker while waiting and preserves the original start time. Backoff starts at 15 seconds and increases to 30 minutes. A longer Retry-After takes precedence. A successful online search resets the delay. After eight retries, a continuing outage marks the run partially completed. Use **Recheck Unresolved** with MusicBrainz enabled when the service recovers. Check Jobs for progress. Restarting Harmonia resumes saved progress for the same snapshot. Cancellation stays in effect. An older completed Build 123 run needs one manual recheck. No action here orders music.
-
-**Download confirmed CSV** generates a full UTF-8 snapshot named `history-identifications.csv`, including confirmations retained after source rows disappear. The export timestamp records file generation, not successful external ingestion. Treat CSV fields as data when opening in spreadsheet applications.
-
-```csv
-track_key,artist,album,title,recording_mbid,release_group_mbid,plex_rating_key,match_method,confirmed_at,release_mbid,duration_ms,plex_guid
-```
-
-Missing identifiers are blank. Methods are `automatic` and `manual`. Confirmation times use Unix seconds. Refresh the Plex inventory to capture track GUIDs. For automatic owner exports, add a separate writable directory to the existing Compose service. Ensure the container user can create files and the transfer process can read them.
-
-```yaml
-services:
-  harmonia:
-    volumes:
-      - /opt/harmonia/identifications:/identifications:rw
-    environment:
-      HARMONIA_HISTORY_EXPORT_DIR: /identifications
-```
-
-The owner file is replaced atomically when confirmations are saved. Keep the incoming snapshot directory read-only. Members can download only their own confirmations. The external importer must validate eligibility, handle corrections and prevent duplicate playback events. Harmonia does not backfill Plex.
-
 In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.
-
-Open **Discover → My listening trends** after **Refresh Discover**. Choose 7, 30 or 90 days for play totals, active days, daily plays and the top five artists, albums and tracks. Each day covers 24 hours counting back from the refresh. Totals include only dated plays in the retrieved sample (up to 2,500 sessions per service across accounts). Tracearr takes priority over Plex for each listener. Harmonia saves summaries with the listener’s feed and keeps individual play timestamps in memory only.
 
 Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 250.88 kbps for any audio format (256 kbps with 2% tolerance). Silence placeholders are excluded from bitrate upgrades. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
 
-**Refresh Recommendations** on Discover runs the administrator’s existing Refresh Discover job. Recommended for you rotates daily when refreshed and shows at most two albums per artist. It considers up to 30 listening-history artists, subject to the shared lookup budget, and shows distinct artists first.
+**Refresh Recommendations** on Discover runs the administrator’s existing Refresh Discover job. Recommended for you rotates daily when refreshed and shows at most two albums per artist. It considers up to 30 artists from the selected recommendation source, subject to the shared lookup budget, and shows distinct artists first.
 
 After confirmed Lidarr imports and Plex inventory updates, Harmonia checks for missing tracks and stale automatic mappings. Confident recoveries mark playlists **Ready to Sync**. Sync Now or the next scheduled sync applies changes to Plex. Members use their own Plex inventory. Run Scan Files to update older duplicate findings for reprises, remixes and silence placeholders.
 
@@ -339,4 +283,4 @@ When [reporting an issue](https://github.com/rstuke82/harmonia/issues), include 
 
 Harmonia is distributed under the [GNU General Public License v2.0](LICENSE). Retain the included license and copyright notices when redistributing the source or modified versions.
 
-Plex, Spotify, Apple Music, Lidarr, Last.fm, and MusicBrainz are independent services. Harmonia is not affiliated with or endorsed by them.
+Plex, Spotify, Apple Music, Lidarr, and MusicBrainz are independent services. Harmonia is not affiliated with or endorsed by them.

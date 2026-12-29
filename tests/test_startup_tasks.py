@@ -44,16 +44,16 @@ class StartupTests(unittest.TestCase):
         ids, _ = self.startup()
         self.assertEqual(
             {self.store.get(i)["action"] for i in ids},
-            {"plex_scan", "lidarr_scan", "lastfm_refresh"},
+            {"plex_scan", "lidarr_scan"},
         )
         self.assertTrue(
             all(self.store.get(i)["payload"]["trigger_label"] == "At startup" for i in ids)
         )
         self.assertEqual(self.startup()[0], [])
 
-    def test_old_inventory_retained_until_scheduled_scan_but_history_refreshes(self):
+    def test_old_inventory_retained_until_scheduled_scan(self):
         ids, _ = self.startup(1)
-        self.assertEqual([self.store.get(i)["action"] for i in ids], ["lastfm_refresh"])
+        self.assertEqual([self.store.get(i)["action"] for i in ids], [])
         self.write("plex_scan", "outdated")
         self.assertEqual([self.store.get(i)["action"] for i in self.startup(1)[0]], ["plex_scan"])
 
@@ -146,7 +146,7 @@ class StartupTests(unittest.TestCase):
             key = response.headers["x-saved-view"]
             self.assertEqual(sum(j["payload"].get("key") == key for j in self.store.list()), 1)
 
-    def test_members_use_their_own_history_freshness_and_preserve_schedule(self):
+    def test_members_without_playlist_access_skip_personal_jobs(self):
         member_repo = Repository(Path(self.tmp.name) / "member")
         member_store = Store(member_repo)
         user = {"id": "12", "plex_token": "token", "can_playlists": False}
@@ -163,7 +163,7 @@ class StartupTests(unittest.TestCase):
         ):
             original = self.store.schedules()
             tasks.startup(self.store)
-            self.assertEqual([j["action"] for j in member_store.list()], ["lastfm_refresh"])
+            self.assertEqual([j["action"] for j in member_store.list()], [])
             self.assertEqual(self.store.schedules(), original)
             tasks.startup(self.store)
-            self.assertEqual(len(member_store.list()), 1)
+            self.assertEqual(len(member_store.list()), 0)

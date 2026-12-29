@@ -80,12 +80,10 @@ class SavedViewDemand(unittest.TestCase):
         ):
             saved_views.tick(self.store)
 
-    def test_poll_bookkeeping_does_not_invalidate_history_but_requests_still_change(self):
+    def test_poll_bookkeeping_does_not_invalidate_discovery_but_requests_still_change(self):
         from harmonia import api  # Register the actual route even in isolated runs.
 
         self.assertIsNotNone(api.app)
-        actual_deps = saved_views._providers["listening history v110"][1]
-        history = saved_views.revision(self.repo, actual_deps)
         discovery = saved_views.revision(self.repo, saved_views.DISCOVER)
         requests = saved_views.revision(self.repo, saved_views.REQUESTS)
         for poll in range(3):
@@ -95,11 +93,8 @@ class SavedViewDemand(unittest.TestCase):
                 "one",
                 {"download_status": "Waiting", "download_checked_at": poll},
             )
-        self.assertEqual(history, saved_views.revision(self.repo, actual_deps))
         self.assertEqual(discovery, saved_views.revision(self.repo, saved_views.DISCOVER))
         self.assertNotEqual(requests, saved_views.revision(self.repo, saved_views.REQUESTS))
-        state_put(self.repo, "lastfm_history_sync", "user", {"batches": ["new"]})
-        self.assertNotEqual(history, saved_views.revision(self.repo, actual_deps))
 
     def test_tick_does_not_rebuild_historical_pages_or_walk_their_revisions(self):
         read, calls = self.provider()

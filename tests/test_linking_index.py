@@ -85,7 +85,7 @@ class LinkIndexSemantics(unittest.TestCase):
             r.endpoint for r in app.routes if r.path == "/api/library/albums/{album_id}/artwork"
         )
         with (
-            accounts.as_user(self.user),
+            accounts.as_user({**self.user, "admin": True}),
             patch.object(library, "cached_library", side_effect=AssertionError("Full model")),
             patch("harmonia.library_artwork.serve", return_value=Response(b"cover")),
         ):
@@ -97,17 +97,15 @@ class LinkIndexSemantics(unittest.TestCase):
         app = FastAPI()
         discover.register(app)
         endpoint = next(
-            r.endpoint for r in app.routes if r.path == "/api/discover/history-gaps/candidates"
+            r.endpoint for r in app.routes if r.path == "/api/discover/library-albums/search"
         )
         body = next(iter(__import__("inspect").signature(endpoint).parameters.values())).annotation
         with (
-            accounts.as_user(self.user),
+            accounts.as_user({**self.user, "admin": True}),
             patch.object(library, "cached_library", side_effect=AssertionError("Full model")),
         ):
-            result = endpoint(
-                body(history_key="f" * 64, artist="Artist", album="Partial", tracks=["Song"])
-            )
-        self.assertTrue(any(row["target_id"] == ALBUM for row in result["rows"]))
+            result = endpoint(body(artist="Artist", album="Partial", tracks=["Song"]))
+        self.assertTrue(any(row["target_id"] == ALBUM for row in result))
 
 
 class LinkIndexCache(unittest.TestCase):
@@ -139,7 +137,6 @@ class LinkIndexCache(unittest.TestCase):
                 "file_audit",
                 "file_issue_reviews",
                 "library_artist_metadata",
-                "library_lastfm_artist_metadata",
                 "runtime",
                 "lidarr_requests",
                 "job_activity",

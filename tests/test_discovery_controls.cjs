@@ -39,10 +39,3 @@ const settings=component('Tracearr',{},state);
 settings().find(n=>n?.props?.type==='url').props.onChange({target:{value:'https://new'}});
 assert.equal(state[0].api_key,'');
 assert.equal(Object.keys(state[0].mapping).length,0);
-
-const week={plays:2,active_days:1,artist_count:1,track_count:1,daily:[0,0,0,0,0,0,2],artists:[{name:'Listener favorite',plays:2}],tracks:[],albums:[]};
-const trends=component('ListeningStats',{stats:{7:week,30:{...week,plays:0}}},[]);
-assert(trends().some(n=>String(n).includes('No dated plays')));
-trends().find(n=>n?.type==='button' && n.props.children[0]===7).props.onClick();
-assert(trends().includes('Listener favorite'));
-assert.equal(trends().filter(n=>n?.type==='rect').length,7);

@@ -7,7 +7,6 @@ NAMESPACE = "library_metadata_refresh"
 SOFT = {
     "library_artist_metadata",
     "library_artist_catalog",
-    "library_lastfm_artist_metadata",
     "local_artist_enrichment",
     "fanart_cache",
 }

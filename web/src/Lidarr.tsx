@@ -526,9 +526,7 @@ export default function LidarrSettings() {
     </section>
   );
 }
-type RequestTrack = Pick<MissingTrack, 'title' | 'artist' | 'album'> & {
-  history_source?: { track_keys: string[] } | { history_key: string; artist: string; album: string };
-};
+type RequestTrack = Pick<MissingTrack, 'title' | 'artist' | 'album'>;
 function AdminAddLidarrAlbum({
   track,
   onClose,
@@ -752,7 +750,6 @@ function AdminAddLidarrAlbum({
         monitor_album: monitor,
         source_title: sourceTrack.title,
         source_artist: sourceTrack.artist,
-        history_source: sourceTrack.history_source,
       });
       recordAction(track, { message: 'Search queued.', job_id: job.id });
       window.dispatchEvent(
@@ -785,7 +782,6 @@ function AdminAddLidarrAlbum({
         preview_id: preview.preview_id,
         source_title: sourceTrack.title,
         source_artist: sourceTrack.artist,
-        history_source: sourceTrack.history_source,
       });
       recordAction(track, { message: 'Request queued.', job_id: job.id });
       recordAction(sourceTrack, { message: 'Request queued.', job_id: job.id });

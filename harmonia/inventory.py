@@ -218,9 +218,6 @@ def scan(service, force=False):
 
     if service == "plex":
         queue_scan(repo, result)
-        from .listening_history import import_configured
-
-        import_configured(repo)
     from .accounts import member_stores, as_user, actor, is_owner
 
     if not actor() or is_owner(actor()):

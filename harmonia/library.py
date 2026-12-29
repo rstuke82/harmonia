@@ -31,7 +31,6 @@ _VIEW_NAMESPACES = {
     "file_audit",
     "file_issue_reviews",
     "library_artist_metadata",
-    "library_lastfm_artist_metadata",
     "library_artist_links",
     "library_album_service_links",
     "musicbrainz_settings",
@@ -50,7 +49,6 @@ _LINK_NAMESPACES = _VIEW_NAMESPACES - {
     "file_audit",
     "file_issue_reviews",
     "library_artist_metadata",
-    "library_lastfm_artist_metadata",
 }
 
 
@@ -631,7 +629,6 @@ def _build_library(*, linking=False):
     )
     phase("issues")
     metadata = {} if linking else root_repository().load("library_artist_metadata")
-    lastfm = {} if linking else root_repository().load("library_lastfm_artist_metadata")
     from .lidarr import config as lidarr_config
 
     lidarr_base = lidarr_config(root_repository()).get("url", "").rstrip("/")
@@ -653,7 +650,6 @@ def _build_library(*, linking=False):
     portrait_order = metadata_order(prefs, "artist_portrait")
     hero_order = metadata_order(prefs, "artist_hero")
     description_order = metadata_order(prefs, "artist_description")
-    popular_order = metadata_order(prefs, "popular_tracks")
     artists = []
     for source in [] if linking else lidarr.get("artists", []):
         aid = str(source.get("id"))
@@ -661,13 +657,11 @@ def _build_library(*, linking=False):
         albums = albums_by_artist.get(aid, [])
         extra = extras.get(mbid, {}) if mbid else {}
         mb = metadata.get(mbid, {}) if mbid else {}
-        lf = lastfm.get(mbid, {}) if mbid else {}
         override = link_overrides.get(aid, {})
         tags = [t.get("name", "") for t in mb.get("tags", []) if t.get("name")][:3]
         genre_sources = {
             "apple": [extra.get("genre")] if extra.get("genre") else [],
             "musicbrainz": tags,
-            "lastfm": lf.get("genres", [])[:3],
         }
         genres = next((genre_sources[s] for s in genre_order if genre_sources.get(s)), [])
         artist_name = str(source.get("name", ""))
@@ -707,7 +701,6 @@ def _build_library(*, linking=False):
         }
         hero = next((heroes[s] for s in hero_order if heroes.get(s)), "")
         descriptions = {
-            "lastfm": lf.get("description", ""),
             "musicbrainz": mb.get("annotation", ""),
         }
         description = next((descriptions[s] for s in description_order if descriptions.get(s)), "")
@@ -761,7 +754,6 @@ def _build_library(*, linking=False):
                 else "",
                 "country": mb.get("country", ""),
                 "artist_type": mb.get("type", ""),
-                "popular_tracks": lf.get("popular_tracks", []) if "lastfm" in popular_order else [],
                 "musicbrainz_source": "Harmonia override"
                 if override.get("musicbrainz_id")
                 else "Lidarr",
@@ -866,7 +858,6 @@ def _build_library(*, linking=False):
                     "artwork": image_url("artist", aid, "portrait", first) or albums[0]["artwork"],
                     "portrait_artwork": image_url("artist", aid, "portrait", first),
                     "hero_artwork": image_url("artist", aid, "hero", first),
-                    "popular_tracks": [],
                 }
             )
         # There is no missing-Lidarr link issue in Plex-only mode.

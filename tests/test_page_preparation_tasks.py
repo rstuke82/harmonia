@@ -17,7 +17,6 @@ class PagePreparation(unittest.TestCase):
             "health",
             "plex_scan",
             "lidarr_scan",
-            "lastfm_refresh",
             "library_metadata_all",
             "sync",
         ):
@@ -44,7 +43,7 @@ class PagePreparation(unittest.TestCase):
 
     def test_long_jobs_keep_existing_resource_limits(self):
         running = [{"account": "owner", "action": "health"}]
-        for action in ("lastfm_refresh", "library_metadata", "plex_scan"):
+        for action in ("library_metadata", "plex_scan"):
             self.assertIsNone(wait_reason(action, "other", running))
         self.assertIsNotNone(wait_reason("sync", "owner", running))
 

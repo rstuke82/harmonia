@@ -30,7 +30,7 @@ export default function MetadataSources() {
       .catch((e) => setError(e.message));
   }, []);
   function active(key: string) {
-    const values = data.source_order?.[key]?.filter((v: string) => v !== 'lastfm') || [];
+    const values = data.source_order?.[key] || [];
     return ['artist_portrait', 'artist_hero', 'album_artwork'].includes(key)
       ? ['plex', ...values.filter((v: string) => v !== 'plex')]
       : values;

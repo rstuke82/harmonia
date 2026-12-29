@@ -1,5 +1,4 @@
 import RefreshRecommendations from './RefreshRecommendations';
-import ListeningStats from './ListeningStats';
 import { useState, useEffect } from 'react';
 import { request, savedPath } from './api';
 import { useAccount } from './Auth';
@@ -70,18 +69,13 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
         <div className="panel-head">
           <p className="muted">
             {data.updated_at
-              ? (data.source
-                  ? data.source + ' · ' + data.plays.toLocaleString() + ' music plays'
-                  : 'No mapped music plays') +
-                ' · Updated ' +
-                new Date(data.updated_at * 1000).toLocaleString()
+              ? 'Updated ' + new Date(data.updated_at * 1000).toLocaleString()
               : 'Recommendations will appear after Refresh Discover runs.'}
           </p>
           {user?.admin && <RefreshRecommendations />}
           {user?.admin && <a href="#settings/tasks">Jobs &amp; Cache →</a>}
         </div>
       )}
-      {data && <ListeningStats stats={data.stats} />}
       {data?.updated_at && !data.rows.length && <p>No new albums match your preferences.</p>}
       {['Recommended for you', 'New releases', 'Explore new artists', 'Trending now'].map((section) => {
         const rows = data?.rows.filter((a: any) => a.section === section) || [],

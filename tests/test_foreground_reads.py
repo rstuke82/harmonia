@@ -4,13 +4,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 from harmonia.discover import (
-    recent_album_rows,
     _history_match_evidence,
     _history_candidates,
-    cached_lastfm,
-    cached_history_tracks,
-    _lastfm_cache_key,
-    refresh_lastfm,
 )
 from harmonia.matching import Matcher
 from harmonia import musicbrainz_client as mb
@@ -67,54 +62,6 @@ class Beta16Tests(unittest.TestCase):
             ),
             "",
         )
-
-    def test_compilation_scrobbles_collapse_across_track_artists(self):
-        tracks = [
-            {
-                "name": "One",
-                "artist": {"name": "Artist A"},
-                "album": {"#text": "Soundtrack"},
-                "image": [{"#text": "https://img/cover.jpg"}],
-                "date": {"uts": "10"},
-            },
-            {
-                "name": "Two",
-                "artist": {"name": "Artist B"},
-                "album": {"#text": "Soundtrack"},
-                "image": [{"#text": "https://img/cover.jpg"}],
-                "date": {"uts": "20"},
-            },
-        ]
-        rows = recent_album_rows(tracks)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["artist"], "Various Artists")
-        self.assertEqual(rows[0]["tracks"], ["One", "Two"])
-        self.assertEqual(len(rows[0]["history_key"]), 64)
-
-    def test_album_name_masquerading_as_artist_does_not_win_credit(self):
-        tracks = [
-            {
-                "name": "One",
-                "artist": {"name": "Hybrid Theory"},
-                "album": {"#text": "Hybrid Theory"},
-                "image": [{"#text": "https://img/cover.jpg"}],
-            },
-            {
-                "name": "Two",
-                "artist": {"name": "Hybrid Theory"},
-                "album": {"#text": "Hybrid Theory"},
-                "image": [{"#text": "https://img/cover.jpg"}],
-            },
-            {
-                "name": "Three",
-                "artist": {"name": "Linkin Park"},
-                "album": {"#text": "Hybrid Theory"},
-                "image": [{"#text": "https://img/cover.jpg"}],
-            },
-        ]
-        row = recent_album_rows(tracks)[0]
-        self.assertEqual(row["artist"], "Linkin Park")
-        self.assertEqual(row["artists"], ["Linkin Park"])
 
     def test_history_match_accepts_release_suffix_and_group_credit(self):
         row = {
@@ -270,83 +217,6 @@ class Beta16Tests(unittest.TestCase):
         self.assertEqual(
             sum(1 for candidate in candidates if candidate["target_type"] == "plex"), 1
         )
-
-    def test_recent_scrobbles_tolerate_string_metadata_fields(self):
-        tracks = [
-            {
-                "name": "Song",
-                "artist": "Artist",
-                "album": "Album",
-                "@attr": "",
-                "date": "",
-                "image": ["invalid"],
-            }
-        ]
-        rows = recent_album_rows(tracks)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["album"], "Album")
-        self.assertEqual(rows[0]["last_played"], 0)
-
-    def test_discover_cache_returns_expired_data_without_network(self):
-        params = {"user": "listener", "period": "overall", "limit": 50}
-        _lastfm_cache_key("user.getTopAlbums", params)
-        repo = Mock()
-        repo.load_one.return_value = {
-            "expires": 0,
-            "data": {"topalbums": {"album": [{"name": "Saved"}]}},
-        }
-        with (
-            patch("harmonia.discover.root_repository", return_value=repo),
-            patch("harmonia.discover.network.get") as get,
-        ):
-            result = cached_lastfm("user.getTopAlbums", **params)
-        self.assertEqual(result["topalbums"]["album"][0]["name"], "Saved")
-        get.assert_not_called()
-
-    def test_missing_cached_history_does_not_contact_lastfm(self):
-        with (
-            patch(
-                "harmonia.discover.root_repository",
-                return_value=type("Repo", (), {"load": lambda self, n: {}})(),
-            ),
-            patch("harmonia.discover.cached_lastfm", return_value=None) as cached,
-            patch("harmonia.discover.lastfm") as live,
-            patch("harmonia.discover.lastfm_settings", return_value={"history_days": 180}),
-            patch("harmonia.discover.time.time", return_value=1_800_000_000),
-        ):
-            rows, truncated, complete = cached_history_tracks("listener")
-        self.assertEqual(rows, [])
-        self.assertFalse(truncated)
-        self.assertFalse(complete)
-        self.assertEqual(cached.call_count, 1)
-        live.assert_not_called()
-
-    def test_lastfm_refresh_populates_recommendation_cache(self):
-        def response(method, **params):
-            if method == "user.getRecentTracks":
-                return {"recenttracks": {"track": [], "@attr": {"totalPages": "1"}}}
-            if method == "user.getTopArtists":
-                return {"topartists": {"artist": []}}
-            if method == "chart.getTopArtists":
-                return {"artists": {"artist": [{"name": "Artist One"}, {"name": "Artist Two"}]}}
-            if method == "artist.getTopAlbums":
-                return {"topalbums": {"album": []}}
-            raise AssertionError(method)
-
-        with (
-            patch("harmonia.discover.lastfm_enabled", return_value=True),
-            patch(
-                "harmonia.user_preferences.preferences",
-                return_value={"lastfm_username": "listener"},
-            ),
-            patch("harmonia.jobs.progress"),
-            patch("harmonia.discover.lastfm", side_effect=response) as lookup,
-        ):
-            result = refresh_lastfm()
-        methods = [call.args[0] for call in lookup.call_args_list]
-        self.assertEqual(methods.count("chart.getTopArtists"), 1)
-        self.assertEqual(methods.count("artist.getTopAlbums"), 2)
-        self.assertIn("personalized album recommendations cached", result["summary"])
 
     def test_duration_only_affects_score_when_both_values_exist(self):
         source = {"title": "Song", "artist": "Artist", "album": "Album", "duration": 200000}

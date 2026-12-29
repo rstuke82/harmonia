@@ -7,7 +7,7 @@ import time
 from uuid import UUID
 from . import accounts, discovery_sources as sources, inventory, jobs, musicbrainz_client
 from .config import Config
-from .listening_stats import summarize, played_at
+from .listening_stats import played_at
 from .discover import availability, history_present
 from .saved_views import DISCOVER, saved
 from .user_preferences import normalize, preferences
@@ -370,7 +370,6 @@ def refresh():
                 source=source if history else "",
                 plays=len(history),
                 updated_at=updated,
-                stats=summarize(history, updated),
                 revision=cfg.get("revision"),
             ),
         )
@@ -426,14 +425,14 @@ def suggestions():
         rows.append(row)
     rows = arrange(rows)
     covers(rows, repo)
-    return {**feed, "rows": rows}
+    return {k: v for k, v in {**feed, "rows": rows}.items() if k not in ("stats", "plays")}
 
 
 def register(app):
     sources.register(app)
 
     @saved(
-        "album suggestions v120",
+        "album suggestions v127",
         DISCOVER
         | {
             "local_artist_enrichment",

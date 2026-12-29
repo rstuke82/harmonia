@@ -63,7 +63,6 @@ export function DiscoverPreferences() {
 export function BlockedArtists() {
   const [rows, setRows] = useState<any[]>([]),
     [albums, setAlbums] = useState<any[]>([]),
-    [ignored, setIgnored] = useState<any[]>([]),
     [busy, setBusy] = useState(''),
     [name, setName] = useState(''),
     [error, setError] = useState(''),
@@ -71,14 +70,12 @@ export function BlockedArtists() {
   const submitting = useRef(false);
   async function load() {
     try {
-      const [a, b, c] = await Promise.all([
+      const [a, b] = await Promise.all([
         request<any[]>('/api/discover/blocked-artists'),
         request<any[]>('/api/discover/blocked-albums'),
-        request<any[]>('/api/discover/history-ignored'),
       ]);
       setRows(a);
       setAlbums(b);
-      setIgnored(c);
       setLoaded(true);
       setError('');
     } catch (e: any) {
@@ -155,23 +152,6 @@ export function BlockedArtists() {
             </div>
           ))}
           {!albums.length && <p className="muted">No blocked albums. Add one from its album page.</p>}
-          <h3>Ignored albums</h3>
-          <p className="muted">Hidden from missing listening history.</p>
-          {ignored.map((r) => (
-            <div className="shared-source-row" key={r.id}>
-              <span>
-                <strong>{r.album}</strong>
-                <small>{r.artist}</small>
-              </span>
-              <button
-                disabled={!!busy}
-                onClick={() => act('ignored:' + r.id, '/api/discover/history-ignored/' + encodeURIComponent(r.id))}
-              >
-                {busy === 'ignored:' + r.id ? 'Restoring…' : 'Restore'}
-              </button>
-            </div>
-          ))}
-          {!ignored.length && <p className="muted">No ignored albums.</p>}
         </>
       )}
     </section>

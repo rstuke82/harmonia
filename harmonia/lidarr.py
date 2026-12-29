@@ -1,6 +1,5 @@
 """Optional Lidarr integration: read-only discovery, reviewed writes and cached metadata."""
 
-from .history_links import Source as HistorySource
 import copy
 import hashlib
 import json
@@ -66,14 +65,12 @@ class Preview(Defaults):
 
 class ExistingSearch(BaseModel):
     monitor_album: bool = False
-    history_source: HistorySource | None = None
     album_id: uuid.UUID
     source_title: str = Field(default="", max_length=500)
     source_artist: str = Field(default="", max_length=500)
 
 
 class Confirm(BaseModel):
-    history_source: HistorySource | None = None
     preview_id: uuid.UUID
     source_title: str = Field(default="", max_length=500)
     source_artist: str = Field(default="", max_length=500)
@@ -1229,9 +1226,6 @@ def register(app):
                 "INSERT INTO state(namespace,key,value) VALUES('lidarr_requests',?,?) ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value",
                 (album_key, json.dumps(record)),
             )
-        from .history_links import requested
-
-        requested(request.history_source, album_key, jid)
         return job_store().get(jid)
 
     @app.post("/api/lidarr/preview")
@@ -1328,9 +1322,6 @@ def register(app):
                     "UPDATE state SET value=? WHERE namespace='lidarr_previews' AND key=?",
                     (json.dumps(payload), str(request.preview_id)),
                 )
-        from .history_links import requested
-
-        requested(request.history_source, payload["album_id"], job_id)
         return job_store().get(job_id)
 
 

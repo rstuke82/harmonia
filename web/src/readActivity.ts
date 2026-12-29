@@ -37,7 +37,7 @@ function name(path: string) {
   if (/^\/api\/playlists(?:\/|$)/.test(p) && !p.endsWith('/health'))
     return p === '/api/playlists' ? 'playlists' : 'playlist details';
   if (/^\/api\/library(?:\/|$)/.test(p)) return 'Library';
-  if (/^\/api\/discover(?:\/|$)/.test(p)) return p.includes('history-gaps') ? 'listening history' : 'Discover';
+  if (/^\/api\/discover(?:\/|$)/.test(p)) return 'Discover';
   if (p === '/api/missing') return 'missing tracks';
   if (p === '/api/lidarr/requests' || p.startsWith('/api/requests-user/')) return 'requests';
   if (p === '/api/search') return 'search results';

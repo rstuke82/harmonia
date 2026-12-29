@@ -128,7 +128,6 @@ export function UserAlbumRequest({ track, onClose }: { track: any; onClose: () =
           album_id: candidate.album_id,
           title: candidate.title || track.album || track.title || '',
           artist: candidate.artist || track.artist || '',
-          history_source: track.history_source,
         }),
       });
       recordAction(track, {
@@ -271,7 +270,7 @@ export default function Discover({ initialQuery = '' }: { initialQuery?: string 
       <Suggestions key={String(user?.id) + ':' + revision} onRequest={setSelected} onLink={setLinking} />
       <DiscoverShelves />
       {linking && (
-        <HistoryLibraryLink
+        <LibraryLink
           row={linking}
           close={() => setLinking(null)}
           saved={() => {
@@ -301,7 +300,7 @@ function CandidateArtwork({ src, label }: { src?: string; label: string }) {
   );
 }
 
-function HistoryLibraryLink({ row, close, saved }: { row: any; close: () => void; saved: () => void }) {
+function LibraryLink({ row, close, saved }: { row: any; close: () => void; saved: () => void }) {
   const [rows, setRows] = useState<any[]>([]),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(''),
@@ -309,17 +308,15 @@ function HistoryLibraryLink({ row, close, saved }: { row: any; close: () => void
   async function load() {
     setBusy(true);
     try {
-      const result = await request<any>('/api/discover/history-gaps/candidates', {
+      const result = await request<any>('/api/discover/library-albums/search', {
         method: 'POST',
         body: JSON.stringify({
-          history_key: row.history_key,
           artist: row.artist,
           album: row.album,
           tracks: row.tracks || [],
-          artists: row.artists || [],
         }),
       });
-      setRows(result.rows);
+      setRows(result);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -332,16 +329,12 @@ function HistoryLibraryLink({ row, close, saved }: { row: any; close: () => void
   async function choose(target: any) {
     setBusy(true);
     try {
-      await request('/api/discover/history-gaps/link', {
+      await request('/api/discover/album-link', {
         method: 'PUT',
         body: JSON.stringify({
-          history_key: row.history_key,
           artist: row.artist,
           album: row.album,
-          tracks: row.tracks || [],
-          artists: row.artists || [],
-          target_type: target.target_type,
-          target_id: target.target_id,
+          album_id: target.library_album_id,
         }),
       });
       recordAction({ artist: row.artist, album: row.album }, { message: 'Linked to library.' });
@@ -354,7 +347,7 @@ function HistoryLibraryLink({ row, close, saved }: { row: any; close: () => void
   const visible = rows.filter((r) => `${r.artist} ${r.title}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <Modal onClose={() => !busy && close()} busy={busy}>
-      <section className="modal match-dialog" role="dialog" aria-modal="true" aria-label="Link listening history album">
+      <section className="modal match-dialog" role="dialog" aria-modal="true" aria-label="Link album">
         <div className="modal-header">
           <div>
             <h2>Link to Library</h2>
@@ -390,9 +383,11 @@ function HistoryLibraryLink({ row, close, saved }: { row: any; close: () => void
                         ? 'Harmonia Library · Available in Plex'
                         : `Harmonia Library · ${r.state}`}
                     </small>
-                    <small>
-                      {r.matched_tracks}/{r.source_track_count} recent tracks matched
-                    </small>
+                    {r.source_track_count > 0 && (
+                      <small>
+                        {r.matched_tracks}/{r.source_track_count} tracks matched
+                      </small>
+                    )}
                   </span>
                   <span className="album-link-score">
                     <strong>{r.score}%</strong>

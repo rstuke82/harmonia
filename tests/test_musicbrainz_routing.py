@@ -203,37 +203,3 @@ class PublicFallbackDiagnostics(unittest.TestCase):
             with self.assertRaises(requests.HTTPError):
                 client.get(repo, "release-group", {"query": "releasegroup:Vex"})
         self.assertEqual(get.call_count, 2)
-
-
-class HistoryRouting(unittest.TestCase):
-    def search(self, answers, public=False, **options):
-        prefs = dict(
-            enabled=True,
-            server_url="https://mirror.example",
-            capabilities=["search_recording"],
-            **options,
-        )
-        run = {"public_only": public}
-        with (
-            patch("harmonia.musicbrainz_settings.settings", return_value=prefs),
-            patch.object(client, "_request", side_effect=answers) as get,
-        ):
-            client.get(Repo(), "recording", {"query": "test"}, history=run)
-            return [a.args[0] for a in get.call_args_list], run
-
-    def test_empty_stays_on_mirror(self):
-        empty = {"recordings": []}
-        urls, stats = self.search([empty])
-        self.assertEqual(urls, ["https://mirror.example"])
-        self.assertEqual(stats["mirror"], 1)
-        self.assertNotIn("public", stats)
-        urls, stats = self.search([empty, empty], history_fallback_empty=True)
-        self.assertEqual(urls, ["https://mirror.example", client.PUBLIC_BASE])
-        self.assertEqual(stats["public"], 1)
-        self.assertEqual(self.search([empty], public=True)[0], [client.PUBLIC_BASE])
-
-    def test_error_policy_independent(self):
-        with self.assertRaises(requests.Timeout):
-            self.search([requests.Timeout()], history_fallback_empty=True)
-        urls, _ = self.search([requests.Timeout(), {"recordings": []}], history_fallback_error=True)
-        self.assertEqual(urls, ["https://mirror.example", client.PUBLIC_BASE])

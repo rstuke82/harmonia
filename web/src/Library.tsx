@@ -280,8 +280,7 @@ export default function Library({
     [working, setWorking] = useState(false);
   const [matchingSearching, setMatchingSearching] = useState(false);
   const matchSearchVersion = useRef(0);
-  const [headerCollapsed, setHeaderCollapsed] = useState(false),
-    [popularCollapsed, setPopularCollapsed] = useState(false);
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const scrolls = useRef<Record<string, number>>(saved.scrolls || {}),
     views = useRef<Record<string, any>>(saved.views || {}),
     alive = useRef(true),
@@ -1040,38 +1039,6 @@ export default function Library({
                 void open(id);
               }}
             />
-          )}
-          {!!current.popular_tracks?.length && (
-            <section className="artist-popular panel">
-              <div className="panel-head">
-                <div>
-                  <h2>Popular Tracks</h2>
-                  <p>Listening activity from Last.fm</p>
-                </div>
-                <button
-                  className="collapse-control"
-                  aria-label={popularCollapsed ? 'Expand popular tracks' : 'Collapse popular tracks'}
-                  aria-expanded={!popularCollapsed}
-                  onClick={() => setPopularCollapsed((v) => !v)}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={popularCollapsed ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'} />
-                  </svg>
-                </button>
-              </div>
-              {!popularCollapsed && (
-                <ol>
-                  {current.popular_tracks.map((track: any) => (
-                    <li key={track.name}>
-                      <a href={track.url} target="_blank" rel="noreferrer">
-                        <strong>{track.name}</strong>
-                        <span>{Number(track.playcount || 0).toLocaleString()} plays</span>
-                      </a>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
           )}
           <div className="library-toolbar artist-library-toolbar">
             <input

@@ -25,9 +25,9 @@ const buttons=all.filter(n=>n.type==='button');
 assert(buttons.some(n=>n.props.children?.some?.(c=>c?.props?.children==='Blocklist')));
 const block=buttons.find(n=>n.props.children?.some?.(c=>c?.props?.children==='Blocklist'));block.props.onClick();assert.equal(hash,'blocklist');assert.equal(open,false);
 user={admin:false,lidarr_enabled:false,can_library_issues:false};
-assert.deepEqual(Array.from(env.exports.secondaryDestinations(false)),['activity','listening','blocklist','settings']);
+assert.deepEqual(Array.from(env.exports.secondaryDestinations(false)),['activity','blocklist','settings']);
 user={admin:false,lidarr_enabled:true,can_library_issues:true};
-assert.deepEqual(Array.from(env.exports.secondaryDestinations(false)),['activity','listening','issues','blocklist','settings']);
+assert.deepEqual(Array.from(env.exports.secondaryDestinations(false)),['activity','issues','blocklist','settings']);
 // Profile navigation is account-only; page links have one navigation home.
 const authCode=fs.readFileSync('web/src/Auth.tsx','utf8');const profile=authCode.slice(authCode.indexOf('export function AccountButton'),authCode.indexOf('async function apiKeyCall'));
 assert(profile.includes('href="#account"'));assert(profile.includes('href="#account/appearance"'));assert(profile.includes('Sign out'));

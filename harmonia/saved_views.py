@@ -78,7 +78,6 @@ LIBRARY = {
     "file_audit",
     "file_issue_reviews",
     "library_artist_metadata",
-    "library_lastfm_artist_metadata",
     "library_artist_links",
     "file_tools",
     "fanart",
@@ -98,17 +97,6 @@ DISCOVER = {
     "lidarr",
     "file_tools",
 } | {
-    "lastfm",
-    "lastfm_cache",
-    "lastfm_recommendations",
-    "lastfm_history",
-    "lastfm_history_manifest",
-    "lastfm_history_manifests",
-    "lastfm_history_pages",
-    "lastfm_history_sync",
-    "lastfm_feed_refresh",
-    "lastfm_history_links",
-    "lastfm_history_ignored",
     "lastfm_album_links",
     "album_links",
     "artwork_overrides",
@@ -272,8 +260,7 @@ def saved(name, deps=COMMON, enabled=None):
                 "requests-v3"
                 if name in ("requests", "personal requests", "personal downloads")
                 else name + "-118"
-                if name
-                in ("discovery v19", "listening history v110", "Plex recently added v20261008_10")
+                if name in ("Plex recently added v20261008_10",)
                 else name
             )
             identity = json.dumps(
@@ -423,8 +410,6 @@ def startup_pages(repo, mode="outdated"):
         "Plex recently added v20261008_10",
         "library directory v17",
         "playlists",
-        "discovery v19",
-        "listening history v110",
     ]
     names.append("requests" if user.get("admin") or not user else "personal requests")
     if user.get("admin") or user.get("can_library_issues", False):

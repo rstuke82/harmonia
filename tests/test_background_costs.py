@@ -11,8 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from fastapi import HTTPException
-from harmonia import discover, fanart, jobs, lidarr_downloads, plex_images, metadata_http
+from harmonia import fanart, jobs, lidarr_downloads, plex_images, metadata_http
 from harmonia.image_download import ImageBytes
 from harmonia.lidarr_requests import save, server_id
 from harmonia.storage import Repository
@@ -211,29 +210,6 @@ class BackgroundCosts(unittest.TestCase):
             self.repo.load_one("lidarr_requests", "album")["download_checked_at"], 1060
         )
 
-    def test_expected_lastfm_artist_miss_is_cached_but_user_and_auth_errors_remain(self):
-        self.repo.put("lastfm", "settings", {"api_key": "key", "enabled": True})
-        response = Mock(status_code=200)
-        response.json.return_value = {"error": 6}
-        with (
-            patch.object(discover, "root_repository", return_value=self.repo),
-            patch.object(discover.network, "get", return_value=response) as get,
-        ):
-            self.assertEqual(discover.lastfm("artist.getInfo", artist="Missing"), {})
-            self.assertEqual(discover.lastfm("artist.getInfo", artist="Missing"), {})
-            self.assertEqual(get.call_count, 1)
-            with self.assertRaises(HTTPException):
-                discover.lastfm("user.getInfo", user="Missing")
-            response.json.return_value = {"error": 10}
-            with self.assertRaises(HTTPException):
-                discover.lastfm("artist.getInfo", artist="Other")
-        self.assertFalse(
-            any(
-                r["level"] == "ERROR" and "artist.getInfo: service error 6" in r["message"]
-                for r in self.repo.logs()
-            )
-        )
-
     def test_artwork_hit_has_no_plex_connection_and_credentials_are_isolated(self):
         config = SimpleNamespace(
             repository=self.repo,
@@ -374,51 +350,6 @@ class BackgroundCosts(unittest.TestCase):
         ):
             self.repo.save(values, baseline=baseline)
         self.assertEqual(self.repo.load("sample"), {"large": large, "small": "after"})
-
-    def test_optional_lastfm_miss_preserves_saved_artist_metadata(self):
-        self.check_lastfm_metadata(True)
-
-    def test_disabled_lastfm_metadata_uses_no_network_and_preserves_saved_data(self):
-        self.check_lastfm_metadata(False)
-
-    def check_lastfm_metadata(self, enabled):
-        self.repo.put("lastfm", "settings", {"api_key": "key", "enabled": enabled})
-        from harmonia import file_tools
-
-        artist_id = "11111111-1111-1111-1111-111111111111"
-        self.repo.put(
-            "library_lastfm_artist_metadata",
-            artist_id,
-            {"description": "Keep this", "popular_tracks": [{"name": "Saved song"}]},
-        )
-        config = SimpleNamespace(repository=self.repo)
-        inventory = {"artists": [{"id": 1, "name": "Artist", "mbid": artist_id}], "rows": []}
-        with (
-            patch("harmonia.api._config", return_value=config),
-            patch("harmonia.inventory.current", return_value=({}, inventory)),
-            patch("harmonia.accounts.root_repository", return_value=self.repo),
-            patch("harmonia.local_library.mb_get", return_value={}),
-            patch("harmonia.local_library.put") as put,
-            patch("harmonia.file_tools.settings", return_value={"itunes_enrichment": False}),
-            patch("harmonia.metadata_sources.settings", return_value={}),
-            patch(
-                "harmonia.metadata_sources.order",
-                side_effect=lambda prefs, field: ["lastfm"]
-                if field == "artist_description"
-                else [],
-            ),
-            patch("harmonia.discover.lastfm", return_value={}) as lookup,
-        ):
-            result = file_tools.refresh_metadata({"artist_id": "1"})
-        self.assertEqual(result["failed_providers"], [])
-        self.assertEqual(lookup.call_count, int(enabled))
-        self.assertFalse(
-            any(c.args[0] == "library_lastfm_artist_metadata" for c in put.call_args_list)
-        )
-        self.assertEqual(
-            self.repo.load_one("library_lastfm_artist_metadata", artist_id)["description"],
-            "Keep this",
-        )
 
 
 class MetadataRetries(unittest.TestCase):

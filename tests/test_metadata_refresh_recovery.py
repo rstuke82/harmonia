@@ -182,7 +182,9 @@ class MetadataRecovery(unittest.TestCase):
     def test_changed_artist_identity_only_retries_that_artist(self):
         self.start()
         with patch.object(
-            file_tools, "refresh_metadata", side_effect=[{}, {}, {"failed_providers": ["Last.fm"]}]
+            file_tools,
+            "refresh_metadata",
+            side_effect=[{}, {}, {"failed_providers": ["Fanart.tv"]}],
         ):
             file_tools.refresh_all_metadata()
         self.store.update(self.ctx.id, status="completed")

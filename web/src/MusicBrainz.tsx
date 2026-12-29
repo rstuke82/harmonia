@@ -9,10 +9,6 @@ export type MBSettings = {
   cache_days: number;
   release_priority: string[];
   prefer_studio: boolean;
-  history_mirror_interval?: number;
-  history_fallback_empty?: boolean;
-  history_fallback_error?: boolean;
-  history_interval?: number;
   retries: number;
   cache_entries: number;
   capabilities: string[];
@@ -200,8 +196,8 @@ export default function MusicBrainzSettings() {
           </button>
           <p className="muted">
             Save the URL, then test it. Harmonia detects direct lookup, browse, relationship expansion, and indexed
-            search capabilities. It uses only the capabilities that pass; outside Listening History, unavailable
-            operations use public musicbrainz.org. Leave blank to use public MusicBrainz for everything.
+            search capabilities. It uses only the capabilities that pass. Unavailable operations use public
+            musicbrainz.org. Leave blank to use public MusicBrainz for everything.
           </p>
           {value.server_url && (
             <p className="muted">
@@ -281,49 +277,6 @@ export default function MusicBrainzSettings() {
               </select>
             </label>
             <label>
-              Public history search interval (seconds)
-              <input
-                type="number"
-                min="1.1"
-                max="60"
-                step="0.1"
-                value={value.history_interval ?? 2}
-                onChange={(e) => setValue({ ...value, history_interval: Number(e.target.value) })}
-              />
-              <small>Applies only to uncached Listening History searches. Busy servers trigger longer pauses.</small>
-            </label>
-            {!!value.server_url && (
-              <>
-                <label>
-                  Mirror history search interval (seconds)
-                  <input
-                    type="number"
-                    min="0.1"
-                    max="60"
-                    step="0.1"
-                    value={value.history_mirror_interval ?? 1}
-                    onChange={(e) => setValue({ ...value, history_mirror_interval: Number(e.target.value) })}
-                  />
-                </label>
-                <label className="playlist-choice">
-                  <input
-                    type="checkbox"
-                    checked={!!value.history_fallback_empty}
-                    onChange={(e) => setValue({ ...value, history_fallback_empty: e.target.checked })}
-                  />{' '}
-                  Search public MusicBrainz when the mirror finds no recordings
-                </label>
-                <label className="playlist-choice">
-                  <input
-                    type="checkbox"
-                    checked={!!value.history_fallback_error}
-                    onChange={(e) => setValue({ ...value, history_fallback_error: e.target.checked })}
-                  />{' '}
-                  Search public MusicBrainz when mirror search is unavailable
-                </label>
-              </>
-            )}
-            <label>
               Keep cached results
               <select
                 value={value.cache_days}
@@ -335,9 +288,9 @@ export default function MusicBrainzSettings() {
             </label>
           </div>
           <p className="muted">
-            Outside Listening History, mirror searches make one attempt, with public fallback if needed. Public service
-            retries wait 15, 30, then 45 seconds. Retry Once always makes one attempt, without automatic retries.{' '}
-            {value.cache_entries} cached lookups.
+            Mirror searches make one attempt, with public fallback if needed. Public service retries wait 15, 30, then
+            45 seconds. Retry Once always makes one attempt, without automatic retries. {value.cache_entries} cached
+            lookups.
           </p>
           <div className="actions">
             <button

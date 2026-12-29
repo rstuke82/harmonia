@@ -21,7 +21,6 @@ DEFINITIONS = [
     ("plex_scan", "all", "Scan Plex Library", 1, "00:15", "library"),
     ("lidarr_scan", "all", "Scan Lidarr Library", 1, "00:00", "library"),
     ("discovery_refresh", "all", "Refresh Discover", 12, "01:20", "metadata"),
-    ("lastfm_refresh", "all", "Refresh Last.fm Discovery", 6, "00:45", "metadata"),
     ("library_metadata_all", "all", "Refresh Library Metadata", 168, "03:30", "metadata"),
     ("sync", "all", "Sync Playlists", 24, "02:00", "playlist"),
     ("health", "all", "Health Check", 24, "03:00", "health"),
@@ -30,7 +29,7 @@ DEFINITIONS = [
     ("check_updates", "all", "Check for Updates", 6, "00:30", "maintenance"),
 ]
 STARTUP_MODES = {"never", "missing", "outdated", "always"}
-STARTUP_DEFAULTS = {"plex_scan": "missing", "lidarr_scan": "missing", "lastfm_refresh": "outdated"}
+STARTUP_DEFAULTS = {"plex_scan": "missing", "lidarr_scan": "missing"}
 
 RETIRED = {"availability", "local_scan", "reconcile", "retry_missing"}
 
@@ -98,12 +97,7 @@ def setup(store):
 
     with store.repository.connect() as db:
         db.execute("BEGIN IMMEDIATE")
-        retired = db.execute(
-            "SELECT 1 FROM state WHERE namespace='listening_history' AND key='retired'"
-        ).fetchone()
-        definitions = [d for d in DEFINITIONS if not retired or d[0] != "lastfm_refresh"]
-        if retired:
-            db.execute("DELETE FROM schedules WHERE action='lastfm_refresh'")
+        definitions = DEFINITIONS
         # Retry Missing Matches used to be dispatched after Plex inventory scans.
         # Retire any copies left queued or running by an older build so an upgrade
         # cannot make a disabled task appear to launch itself again.
@@ -306,26 +300,11 @@ def rows(store, startup=None):
                     configured=False,
                     disabled_reason="Update checks are disabled in About",
                 )
-    from .discover import lastfm_enabled
-
-    if store.repository.load_one("listening_history", "retired"):
-        return [t for t in result if t["action"] != "lastfm_refresh"]
-    if not lastfm_enabled(store.repository):
-        for task in result:
-            if task["action"] == "lastfm_refresh":
-                task.update(
-                    enabled=False,
-                    next_run=None,
-                    configured=False,
-                    disabled_reason="Last.fm API access is disabled or not configured",
-                )
     return result
 
 
 def restore_defaults(store, action=None):
     definitions = [d for d in DEFINITIONS if not action or d[0] == action]
-    if store.repository.load_one("listening_history", "retired"):
-        definitions = [d for d in definitions if d[0] != "lastfm_refresh"]
     if action and not definitions:
         raise ValueError("Unknown task")
     existing = {(s["action"], s["scope"]): s for s in store.schedules()}
@@ -427,19 +406,6 @@ def startup_check(store, action):
             source = root_repository()
         snap = source.load_one("inventory", service, {})
         return True, snap.get("checked_at") if snap.get("identity") == key else None
-    if action == "lastfm_refresh":
-        from .discover import lastfm_enabled
-        from .user_preferences import preferences
-
-        if not lastfm_enabled(root_repository()):
-            return False, None
-
-        username = preferences().get("lastfm_username", "").strip().casefold()
-        if not username:
-            return False, None
-        return True, root_repository().load_one("lastfm_feed_refresh", username, {}).get(
-            "updated_at"
-        )
     if action == "file_audit" and not local_scan_ready():
         return False, None
     if action in ("sync", "health"):
@@ -490,7 +456,7 @@ def startup(store):
 
                     if not enabled(store.repository):
                         continue
-                if target is not store and action not in ("lastfm_refresh", "sync", "health"):
+                if target is not store and action not in ("sync", "health"):
                     continue
                 mode = policies.get(action, STARTUP_DEFAULTS.get(action, "never"))
                 if mode == "never":

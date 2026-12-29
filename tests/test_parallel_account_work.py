@@ -14,8 +14,8 @@ from harmonia.process_lock import ProcessLock
 
 class Concurrency(unittest.TestCase):
     def test_independent_fetches_can_overlap(self):
-        for first in ("plex_scan", "lidarr_scan", "lastfm_refresh"):
-            for second in ("plex_scan", "lidarr_scan", "lastfm_refresh"):
+        for first in ("plex_scan", "lidarr_scan", "discovery_refresh"):
+            for second in ("plex_scan", "lidarr_scan", "discovery_refresh"):
                 if first != second:
                     self.assertIsNone(
                         wait_reason(second, "owner", [{"action": first, "account": "owner"}])
@@ -26,7 +26,7 @@ class Concurrency(unittest.TestCase):
                 "owner",
                 [
                     {"action": a, "account": "owner"}
-                    for a in ("plex_scan", "lidarr_scan", "lastfm_refresh")
+                    for a in ("plex_scan", "lidarr_scan", "discovery_refresh")
                 ],
             )
         )
@@ -65,7 +65,13 @@ class Concurrency(unittest.TestCase):
         )
 
     def test_rebuild_blocks_scans_and_page_preparation(self):
-        for action in ("plex_scan", "lidarr_scan", "lastfm_refresh", "prepare_views", "reconcile"):
+        for action in (
+            "plex_scan",
+            "lidarr_scan",
+            "discovery_refresh",
+            "prepare_views",
+            "reconcile",
+        ):
             self.assertIsNotNone(
                 wait_reason(action, "owner", [{"action": "database_rebuild", "account": "owner"}])
             )
@@ -123,12 +129,12 @@ class Concurrency(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             self.assertEqual(failures, [])
 
-    def test_scheduler_runs_both_scans_and_lastfm_before_any_finishes(self):
+    def test_scheduler_runs_both_scans_and_discovery_before_any_finishes(self):
         with tempfile.TemporaryDirectory() as directory:
             manager = Manager(Repository(Path(directory)))
             ids = {
                 action: manager.store.enqueue(action, {})
-                for action in ("plex_scan", "lidarr_scan", "lastfm_refresh")
+                for action in ("plex_scan", "lidarr_scan", "discovery_refresh")
             }
             writer = manager.store.enqueue("lidarr_webhook", {})
             started = {action: threading.Event() for action in ids}
