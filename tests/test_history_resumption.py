@@ -34,7 +34,7 @@ class Resume(unittest.TestCase):
 
     def test_pause_resume_and_reset(self):
         self.prepare()
-        busy = HTTPException(503, "busy")
+        busy = HTTPException(503, "busy", headers={"Retry-After": "15"})
         with (
             patch.object(
                 h.musicbrainz_client,
@@ -82,7 +82,7 @@ class Resume(unittest.TestCase):
         with self.repo.connect() as db:
             jobs.recover_history(db)
         self.assertEqual(self.store.get(self.jid)["status"], "queued")
-        with patch.object(h.musicbrainz_client, "get", side_effect=TimeoutError()):
+        with patch.object(h.musicbrainz_client, "get", side_effect=HTTPException(429, "busy")):
             self.assertEqual(self.step()["status"], "queued")
         self.store.cancel(self.jid)
         self.advance()
@@ -126,3 +126,23 @@ class Resume(unittest.TestCase):
             self.assertEqual(get.call_count, 2)
             self.assertEqual(result["result"]["failed"], 1)
             self.assertEqual(result["status"], "completed")
+
+    def test_retry_failed_track_after_other_tracks(self):
+        self.prepare()
+        with patch.object(
+            h.musicbrainz_client,
+            "get",
+            side_effect=[TimeoutError(), {"recordings": []}, {"recordings": []}],
+        ) as get:
+            paused = self.step()
+            self.assertEqual(paused["status"], "queued")
+            self.assertEqual(paused["result"]["deferred"], [0])
+            self.assertEqual(paused["result"]["successful"], 1)
+            self.assertIsNotNone(paused["started_at"])
+            self.advance()
+            done = self.step()
+            self.assertEqual(done["status"], "completed")
+            self.assertEqual(done["started_at"], paused["started_at"])
+            self.assertEqual(done["result"]["deferred"], [])
+            self.assertEqual(get.call_args_list[0].args[2], get.call_args_list[2].args[2])
+            self.assertNotEqual(get.call_args_list[0].args[2], get.call_args_list[1].args[2])

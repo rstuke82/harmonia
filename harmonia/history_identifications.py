@@ -145,6 +145,8 @@ def search(repo, row, online=True, cache=None, run=None):
     if row["album"]:
         query += " AND release:" + quote(clean(row["album"]))
     key = digest([query, signature(row), row.get("duration_ms")])
+    if run and run.get("route"):
+        key = digest([key, run["route"]])
     cached = repo.load_one("history_mb_cache", key) if online or key in (cache or ()) else None
     if cached and time.time() - cached["at"] < 7 * 86400:
         if run:
@@ -155,17 +157,10 @@ def search(repo, row, online=True, cache=None, run=None):
             run["skipped"] += 1
         return []
     if run:
-        ctx = jobs.current()
-        wait = run.get("next_search", 0) - time.time()
-        while wait > 0:
-            if ctx:
-                ctx.checkpoint()
-            time.sleep(min(wait, 1))
-            wait = run.get("next_search", 0) - time.time()
         run["online"] += 1
-        run["next_search"] = time.time() + run["interval"]
+
     data = musicbrainz_client.get(
-        accounts.root_repository(), "recording", {"query": query, "limit": 15}
+        accounts.root_repository(), "recording", {"query": query, "limit": 15}, history=run
     )
     if run and isinstance(data.get("recordings"), list):
         run["consecutive"] = 0
@@ -364,15 +359,32 @@ def execute(payload):
         automatic=0,
         unresolved=0,
     )
-    run["interval"] = settings(accounts.root_repository())["history_interval"]
+    prefs = settings(accounts.root_repository())
+    run["interval"] = prefs["history_interval"]
+    run["public_only"] = payload.get("public_only", False)
+    run["route"] = (
+        "public"
+        if run["public_only"]
+        else digest(
+            [
+                prefs.get(k)
+                for k in ("server_url", "history_fallback_empty", "history_fallback_error")
+            ]
+        )
+        if prefs.get("server_url")
+        else ""
+    )
+    run.setdefault("deferred", [])
+    run.setdefault("mirror", 0)
+    run.setdefault("public", 0)
     run.pop("retry_at", None)
     run.pop("partial", None)
     run.pop("summary", None)
 
     def report():
         return (
-            f"{run['cursor']}/{run['total']} processed · {run['online']} online searches ({run['successful']} successful) · "
-            f"{run['cached']} cached searches · {run['local']} library or prior matches · {run['failed']} failed attempts · "
+            f"{run['cursor'] - len(run['deferred'])}/{run['total']} processed · {run['online']} online searches ({run['successful']} successful) · "
+            f"{run['mirror']} mirror · {run['public']} public · {len(run['deferred'])} deferred · {run['cached']} cached searches · {run['local']} library or prior matches · {run['failed']} failed attempts · "
             f"{run['skipped']} skipped · {run['found']} with candidates · {run['automatic']} automatically confirmed"
         )
 
@@ -402,8 +414,15 @@ def execute(payload):
             export(repo, True)
 
     last_progress = 0
-    for i in range(run["cursor"], len(rows)):
+    while run["cursor"] < len(rows) or run["deferred"]:
+        retrying = run["cursor"] >= len(rows)
+        i = run["deferred"][0] if retrying else run["cursor"]
         r = rows[i]
+        if retrying and run.get("retry_after", 0) > time.time():
+            run["retry_at"] = run.pop("retry_after")
+            flush()
+            run["summary"] = "Waiting for MusicBrainz · retrying deferred tracks · " + report()
+            return run
         if ctx and ctx.deadline - time.monotonic() < 150:
             run["retry_at"] = time.time() + 5
             flush()
@@ -421,7 +440,10 @@ def execute(payload):
             or (payload.get("mode") == "unresolved" and r.get("suggestions"))
         ):
             run["skipped"] += 1
-            run["cursor"] = i + 1
+            if retrying:
+                run["deferred"].pop(0)
+            else:
+                run["cursor"] = i + 1
             continue
         key = r["track_key"]
         local = lookup.get(clean(r["title"]), [])
@@ -469,6 +491,18 @@ def execute(payload):
                             )
                         except (ValueError, OverflowError, TypeError):
                             pass
+                    if (
+                        not retrying
+                        and i + 1 < len(rows)
+                        and run["consecutive"] < 3
+                        and status != 429
+                        and not retry
+                    ):
+                        run["deferred"].append(i)
+                        run["cursor"] = i + 1
+                        run["retry_after"] = time.time() + delay
+                        flush()
+                        continue
                     run["retry_at"] = time.time() + delay
                     flush()
                     run["summary"] = (
@@ -498,7 +532,10 @@ def execute(payload):
             if not choices:
                 reason = "Saved Plex choice unavailable. Review the saved match first."
         run["found"] += bool(choices)
-        run["cursor"] = i + 1
+        if retrying:
+            run["deferred"].pop(0)
+        else:
+            run["cursor"] = i + 1
         pending.append(
             (RESULTS, key, json.dumps(dict(signature=signature(r), choices=choices, reason=reason)))
         )
@@ -522,6 +559,7 @@ def execute(payload):
 class Identify(Confirm):
     key: str | None = Field(None, min_length=1, max_length=500)
     online: bool = False
+    public_only: bool = False
     mode: Literal["all", "unresolved"] = "all"
 
 

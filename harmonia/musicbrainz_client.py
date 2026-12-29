@@ -134,7 +134,51 @@ def _public_fallback(repo, entity, params, timeout, reason):
             )
 
 
-def get(repo, entity, params=None, timeout=(5, 20)):
+def _history_search(repo, preferences, params, timeout, run):
+    from . import jobs
+
+    def lookup(base, public):
+        name = "public" if public else "mirror"
+        delay = (
+            preferences.get("history_interval", 2)
+            if public
+            else preferences.get("history_mirror_interval", 1)
+        )
+        while (wait := run.get("next_" + name, 0) - time.time()) > 0:
+            if jobs.current():
+                jobs.current().checkpoint()
+            time.sleep(min(wait, 1))
+        run[name] = run.get(name, 0) + 1
+        run["next_" + name] = time.time() + delay
+        _log(repo, "History recording search -> " + name)
+        data = _request(base, "recording", params, public, timeout)
+        if not isinstance(data, dict) or not isinstance(data.get("recordings"), list):
+            raise ValueError("Invalid recording search response")
+        return _routed(data, name, base)
+
+    mirror = preferences.get("server_url", "").rstrip("/")
+    if mirror and mirror != PUBLIC_BASE and not run.get("public_only"):
+        if "search_recording" not in preferences.get("capabilities", []):
+            if not preferences.get("history_fallback_error"):
+                raise ValueError(
+                    "Mirror recording search disabled. Test the saved mirror connection."
+                )
+        else:
+            try:
+                result = lookup(mirror, False)
+            except (network.RequestException, ValueError) as error:
+                status = getattr(getattr(error, "response", None), "status_code", None)
+                if not preferences.get("history_fallback_error") or (
+                    status and status < 500 and status not in (408, 429)
+                ):
+                    raise
+            else:
+                if result["recordings"] or not preferences.get("history_fallback_empty"):
+                    return result
+    return lookup(PUBLIC_BASE, True)
+
+
+def get(repo, entity, params=None, timeout=(5, 20), *, history=None):
     """Route indexed queries to public MB and direct/browse reads to the mirror."""
     from .musicbrainz_settings import settings
 
@@ -142,6 +186,8 @@ def get(repo, entity, params=None, timeout=(5, 20)):
     if not preferences["enabled"]:
         raise ValueError("MusicBrainz lookups are disabled.")
     params = params or {}
+    if history is not None:
+        return _history_search(repo, preferences, params, timeout, history)
     search = bool(params.get("query"))
     bare_entity = entity.strip("/").split("/")[0]
     direct = "/" in entity.strip("/")

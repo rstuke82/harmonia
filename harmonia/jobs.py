@@ -525,8 +525,8 @@ class Store:
             if not row:
                 return None
             db.execute(
-                "UPDATE jobs SET status='running',started_at=?,progress='Starting' WHERE id=?",
-                (now(), row[0]),
+                "UPDATE jobs SET status='running',started_at=CASE WHEN action='history_identify' THEN COALESCE(started_at,?) ELSE ? END,progress='Starting' WHERE id=?",
+                (now(), now(), row[0]),
             )
             timestamp = now()
             action = db.execute("SELECT action FROM jobs WHERE id=?", (row[0],)).fetchone()[0]
@@ -753,7 +753,7 @@ class Context:
 
 def recover_history(db):
     db.execute(
-        "UPDATE jobs SET status='queued',progress='Partially completed · resuming after restart',started_at=NULL WHERE status='running' AND action='history_identify' AND COALESCE(cancel_requested,0)=0"
+        "UPDATE jobs SET status='queued',progress='Partially completed · resuming after restart' WHERE status='running' AND action='history_identify' AND COALESCE(cancel_requested,0)=0"
     )
 
 
@@ -1051,7 +1051,7 @@ class Manager:
             if job["action"] == "history_identify" and result.get("retry_at"):
                 with store.repository.connect() as db:
                     if not db.execute(
-                        "UPDATE jobs SET status='queued',progress=?,result=?,started_at=NULL WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
+                        "UPDATE jobs SET status='queued',progress=?,result=? WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
                         (result["summary"], json.dumps(result), job["id"]),
                     ).rowcount:
                         raise Cancelled()
@@ -1091,7 +1091,7 @@ class Manager:
             if job["action"] == "history_identify" and self.stop.is_set():
                 with store.repository.connect() as db:
                     if db.execute(
-                        "UPDATE jobs SET status='queued',started_at=NULL,progress='Partially completed · resuming after restart' WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
+                        "UPDATE jobs SET status='queued',progress='Partially completed · resuming after restart' WHERE id=? AND status='running' AND COALESCE(cancel_requested,0)=0",
                         (job["id"],),
                     ).rowcount:
                         return
