@@ -89,6 +89,40 @@ class Build79Tests(unittest.TestCase):
             if getattr(r, "path", "") == "/api/settings/musicbrainz/test"
         )
 
+    def test_mirror_test_skips_public_search(self):
+        mirror = "https://mirror.example"
+        self.repo.save(
+            {
+                "musicbrainz_settings": {
+                    "preferences": {"server_url": mirror, "capabilities": ["search_artist"]}
+                }
+            }
+        )
+        search = Mock(side_effect=AssertionError("public search"))
+        endpoint = self.endpoint(search)
+        responses = [
+            Mock(status_code=200, json=Mock(return_value={k: v}))
+            for k, v in [
+                ("id", "b1392450-e666-3926-a536-22c65f834433"),
+                ("artist-credit", []),
+                ("releases", []),
+                ("artists", []),
+                ("recordings", []),
+                ("releases", []),
+                ("release-groups", []),
+            ]
+        ]
+        responses[3].status_code = 503
+        with patch("harmonia.network.get", side_effect=responses) as get:
+            result = endpoint()
+        search.assert_not_called()
+        self.assertEqual(get.call_count, 7)
+        for call in get.call_args_list:
+            self.assertTrue(call.args[0].startswith(mirror + "/ws/2/"))
+            self.assertFalse(call.kwargs["allow_redirects"])
+        self.assertIn("search_artist HTTP 503", result["message"])
+        self.assertEqual(len(musicbrainz_settings.settings(self.repo)["capabilities"]), 7)
+
     def test_musicbrainz_connection_errors_and_success(self):
         empty = self.endpoint(Mock(return_value={"rows": []}))
         with self.assertRaises(HTTPException) as error:

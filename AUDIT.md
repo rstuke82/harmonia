@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.125
+# Audit status — build 1.0.0.126
+
+## Build 126
+
+Mirror tests disable redirects and run all seven checks directly on the saved server.
 
 ## Build 125
 

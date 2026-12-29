@@ -39,7 +39,7 @@ def _search_has_results(data, entity):
     return bool(key and isinstance(data, dict) and data.get(key))
 
 
-def probe_capabilities(base, release_group_id):
+def probe_capabilities(base, release_group_id, *, previous=(), results=None):
     """Probe optional mirror surfaces without assuming an indexed search node."""
     base = base.rstrip("/")
     found = []
@@ -53,20 +53,40 @@ def probe_capabilities(base, release_group_id):
         for entity in ("artist", "recording", "release", "release-group")
     ]
     for name, entity, params in probes:
+        started = time.monotonic()
+        temporary = True
+        status = "unreachable"
         try:
             response = network.get(
                 base + "/ws/2/" + entity,
                 params={"fmt": "json", **params},
                 headers={"User-Agent": USER_AGENT},
                 timeout=(3, 10),
+                allow_redirects=False,
                 _session=_session,
                 _service="MusicBrainz",
             )
-            if response.status_code < 400:
-                response.json()
-                found.append(name)
+            code = response.status_code
+            status = f"HTTP {code}"
+            temporary = code >= 500 or code in (408, 429)
+            if code == 200:
+                status = "invalid response"
+                data = response.json()
+                key = {"lookup": "id", "relationships": "artist-credit"}.get(name, entity + "s")
+                if isinstance(data, dict) and (
+                    data.get(key) == release_group_id
+                    if name == "lookup"
+                    else isinstance(data.get(key), list)
+                ):
+                    found.append(name)
+                    status = "passed"
         except (network.RequestException, ValueError):
             pass
+        if temporary and name in previous:
+            found.append(name)
+            status += " (previous result retained)"
+        if results is not None:
+            results.append(f"{name} {status} ({time.monotonic() - started:.2f}s)")
     return found
 
 

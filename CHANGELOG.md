@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0.126 · Beta
+
+- Test saved MusicBrainz mirrors independently of public search. Show individual timings and retain previous capabilities during temporary outages.
+
 ## 1.0.0.125 · Beta
 
 - Default to mirror-only history searches when configured. Add independent fallback controls, public-only recheck and separate pacing and counts.

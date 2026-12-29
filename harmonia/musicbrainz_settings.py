@@ -119,6 +119,29 @@ def register(app):
 
         repo = repository()
         start = time.monotonic()
+        saved = settings(repo)
+        mirror = saved["server_url"]
+        if mirror:
+            from .musicbrainz_client import probe_capabilities
+
+            # OK Computer provides a stable lookup even without a search index.
+            results = []
+            capabilities = probe_capabilities(
+                mirror,
+                "b1392450-e666-3926-a536-22c65f834433",
+                previous=saved["capabilities"],
+                results=results,
+            )
+            current = settings(repo)
+            if current["server_url"] != mirror:
+                raise HTTPException(409, "Mirror changed during testing. Test the saved URL again.")
+            details = " · ".join(results)
+            if not capabilities:
+                raise HTTPException(502, "No mirror checks passed. " + details)
+            current["capabilities"] = capabilities
+            repo.save({"musicbrainz_settings": {"preferences": current}})
+            return {"capabilities": capabilities, "message": "Mirror checks completed. " + details}
+
         try:
             result = musicbrainz_search(
                 repo,
@@ -142,14 +165,6 @@ def register(app):
                 repo, "release-group/" + candidate["album_id"], {"inc": "artist-credits+releases"}
             )
             capabilities = []
-            mirror = settings(repo).get("server_url", "").rstrip("/")
-            if mirror:
-                from .musicbrainz_client import probe_capabilities
-
-                capabilities = probe_capabilities(mirror, candidate["album_id"])
-                current = settings(repo)
-                current["capabilities"] = capabilities
-                repo.save({"musicbrainz_settings": {"preferences": current}})
         except HTTPException:
             raise
         except network.HTTPError as exc:
