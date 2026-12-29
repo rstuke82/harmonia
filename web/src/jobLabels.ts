@@ -1,4 +1,5 @@
 const names: Record<string, string> = {
+  history_identify: 'Identify historical recordings',
   discovery_refresh: 'Refresh Discover',
   lastfm_refresh: 'Refresh Last.fm Discovery',
   artwork_sync: 'Update Album Artwork',

@@ -3,7 +3,23 @@ import { request } from './api';
 import { useAccount } from './Auth';
 import { AddLidarrAlbum } from './Lidarr';
 
+type Identity = {
+  id: string;
+  artist: string;
+  album: string;
+  title: string;
+  provider: string;
+  confidence: string;
+  match_method: string;
+  recording_mbid: string;
+  duration_ms: number;
+  release_mbid: string;
+  plex_rating_key: string;
+};
 type Row = {
+  suggestions?: Identity[];
+  identity?: Identity;
+  reason?: string;
   track_key: string;
   artist: string;
   album: string;
@@ -22,6 +38,15 @@ type Row = {
   request?: { album_id: string };
 };
 type Snapshot = {
+  feedback?: {
+    last: number;
+    total: number;
+    pending: number;
+    new: number;
+    corrected: number;
+    error: string;
+    automatic: boolean;
+  };
   rows: Row[];
   counts: Record<string, number>;
   events: number;
@@ -36,7 +61,7 @@ type Snapshot = {
 };
 const path = '/api/listening-history';
 const date = (s: number) => new Date(s * 1000).toLocaleDateString();
-const albumKey = (r: Row) => JSON.stringify([r.artist, r.album]);
+const albumKey = (r: Row) => JSON.stringify([r.identity?.artist || r.artist, r.identity?.album || r.album]);
 export default function ListeningHistory() {
   const user = useAccount(),
     canRequest = user?.lidarr_enabled !== false && (user?.admin || user?.can_request);
@@ -56,6 +81,89 @@ export default function ListeningHistory() {
     [group, setGroup] = useState('Tracks'),
     [basket, setBasket] = useState<Row[]>([]);
   const view = preview || data;
+  const [online, setOnline] = useState(false),
+    [job, setJob] = useState(''),
+    [evidence, setEvidence] = useState(''),
+    [picked, setPicked] = useState<string[]>([]);
+  const feedback = data?.feedback;
+  useEffect(() => {
+    if (!job) return;
+    let stopped = false,
+      timer: number;
+    async function check() {
+      try {
+        const result = await request<any>('/api/jobs/' + job);
+        if (stopped) return;
+        if (['queued', 'running', 'cancelling'].includes(result.status)) {
+          setMessage(result.progress || 'Checking recordings…');
+          timer = window.setTimeout(check, 3000);
+          return;
+        }
+        setJob('');
+        await run();
+        setMessage(result.result?.summary || result.error || result.status);
+      } catch (e: any) {
+        if (!stopped) {
+          setJob('');
+          setError(e.message);
+        }
+      }
+    }
+    void check();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [job]);
+  async function identify(key?: string, mode = 'all') {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await request<{ id: string }>(path + '/identify', {
+        method: 'POST',
+        body: JSON.stringify({ key, mode, online, checksum: data?.checksum }),
+      });
+      setOnline(false);
+      setJob(res.id);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function download() {
+    setBusy(true);
+    try {
+      const res = await fetch(path + '/export', { method: 'POST' });
+      if (!res.ok) throw Error('Export failed. Retry after checking your session.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = 'history-identifications.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      await run();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function confirmRows(rows: Row[], candidate?: Identity) {
+    if (!rows.length) return;
+    const entries = rows.map((r) => [r.track_key, candidate || r.suggestions![0]] as const);
+    if (
+      !window.confirm(
+        'Confirm these recordings for the external history ledger? No albums will be requested.\n' +
+          entries.map(([, c]) => c.artist + ' — ' + c.title + ' · ' + c.album).join('\n'),
+      )
+    )
+      return;
+    void run('/confirm', {
+      checksum: data?.checksum,
+      selections: Object.fromEntries(entries.map(([k, c]) => [k, c.id])),
+    });
+  }
+
   async function run(action = '', body: any = {}) {
     setBusy(true);
     setError('');
@@ -82,8 +190,10 @@ export default function ListeningHistory() {
       if (action !== '/decision' && action) {
         setPage(0);
         setStatus('');
+        setEvidence('');
       }
       setBasket([]);
+      setPicked([]);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -98,14 +208,24 @@ export default function ListeningHistory() {
     const map = new Map<string, Row[]>();
     for (const r of view?.rows || []) {
       if (
+        (evidence === 'ready' &&
+          (r.identity ||
+            r.suggestions?.[0]?.confidence !== 'High' ||
+            ['Blocked', 'Ignored', 'No pending plays'].includes(r.status))) ||
+        (evidence === 'review' && (r.identity || !r.suggestions?.length)) ||
+        (evidence === 'confirmed' && !r.identity) ||
+        (evidence === 'unresolved' && (r.identity || r.suggestions?.length)) ||
         (status && r.status !== status) ||
         (source && !r.sources.includes(source)) ||
         r.events < min ||
         (since && r.latest * 1000 < new Date(since + 'T00:00:00').getTime()) ||
-        ![r.artist, r.album, r.title].join(' ').toLowerCase().includes(filter.toLowerCase())
+        ![r.artist, r.album, r.title, r.identity?.artist, r.identity?.album]
+          .join(' ')
+          .toLowerCase()
+          .includes(filter.toLowerCase())
       )
         continue;
-      const key = group === 'Albums' ? albumKey(r) : group === 'Artists' ? r.artist : r.track_key;
+      const key = group === 'Albums' ? albumKey(r) : group === 'Artists' ? r.identity?.artist || r.artist : r.track_key;
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(r);
     }
@@ -121,16 +241,18 @@ export default function ListeningHistory() {
           ? b.latest - a.latest
           : a.rows[0].artist.localeCompare(b.rows[0].artist),
     );
-  }, [view, status, source, min, since, filter, group, sort]);
+  }, [view, status, source, min, since, filter, group, sort, evidence]);
   const current = Math.min(page, Math.max(0, Math.ceil(groups.length / 40) - 1));
   function decide(r: Row, changes: any) {
     void run('/decision', { checksum: data?.checksum, track_key: r.track_key, ...changes });
   }
   function keys(r: Row) {
-    return !r.artist || !r.album
+    return !(r.identity?.artist || r.artist) || !(r.identity?.album || r.album)
       ? [r.track_key]
       : data!.rows
-          .filter((x) => albumKey(x) === albumKey(r) && ['Missing', 'Review'].includes(x.status) && !x.request)
+          .filter(
+            (x) => albumKey(x) === albumKey(r) && ['Missing', 'Review', 'Identified'].includes(x.status) && !x.request,
+          )
           .map((x) => x.track_key)
           .slice(0, 500);
   }
@@ -177,6 +299,63 @@ export default function ListeningHistory() {
           {r.sources.join(', ')} · {date(r.earliest)} – {date(r.latest)} {r.availability && ' · ' + r.availability}{' '}
           {r.request && ' · Request linked'}
         </small>
+        {r.identity && (
+          <p>
+            <strong>
+              Confirmed · {r.identity.artist} — {r.identity.title}
+            </strong>{' '}
+            · {r.identity.album} · {r.identity.match_method}
+          </p>
+        )}
+        {!preview && !['Ignored', 'Blocked', 'No pending plays'].includes(r.status) && (
+          <>
+            <div className="actions">
+              <button disabled={!!job} onClick={() => identify(r.track_key)}>
+                {r.identity ? 'Find correction' : 'Identify'}
+              </button>
+              {r.reason && <small>{r.reason}</small>}
+            </div>
+            {!!r.suggestions?.length && (
+              <details open={!r.identity && r.suggestions.length === 1}>
+                <summary>{r.suggestions.length} recording options</summary>
+                {r.suggestions.map((c) => (
+                  <div key={c.id} style={{ padding: '0.6rem', overflowWrap: 'anywhere' }}>
+                    <strong>
+                      {c.artist} — {c.title}
+                    </strong>{' '}
+                    · {c.album} · {c.provider} · {c.confidence}
+                    {c.duration_ms ? ' · ' + Math.round(c.duration_ms / 1000) + 's' : ''}
+                    <div className="muted">
+                      {c.recording_mbid && 'Recording ' + c.recording_mbid}{' '}
+                      {c.release_mbid && 'Edition ' + c.release_mbid}{' '}
+                      {c.plex_rating_key && 'Plex #' + c.plex_rating_key}
+                    </div>
+                    <div className="actions">
+                      <button onClick={() => confirmRows([r], c)}>
+                        {r.identity ? 'Replace confirmation' : 'Confirm recording'}
+                      </button>
+                      {!r.identity && c.confidence === 'High' && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            disabled={picked.length >= 500 && !picked.includes(r.track_key)}
+                            checked={picked.includes(r.track_key)}
+                            onChange={(e) =>
+                              setPicked(
+                                e.target.checked ? [...picked, r.track_key] : picked.filter((k) => k !== r.track_key),
+                              )
+                            }
+                          />{' '}
+                          Include in confirmation
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </details>
+            )}
+          </>
+        )}
         {!preview && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {(r.choices.length > 0 || r.pin) && (
@@ -197,14 +376,14 @@ export default function ListeningHistory() {
               </select>
             )}
             <button onClick={() => decide(r, { ignored: !r.ignored })}>{r.ignored ? 'Restore' : 'Ignore'}</button>
-            {canRequest && ['Missing', 'Review'].includes(r.status) && !r.request && (
+            {canRequest && ['Missing', 'Review', 'Identified'].includes(r.status) && !r.request && (
               <>
                 <button
                   onClick={() =>
                     select({
-                      title: r.title,
-                      artist: r.artist,
-                      album: r.album,
+                      title: r.identity?.title || r.title,
+                      artist: r.identity?.artist || r.artist,
+                      album: r.identity?.album || r.album,
                       history_source: { track_keys: keys(r) },
                     })
                   }
@@ -283,6 +462,72 @@ export default function ListeningHistory() {
               {view.rows.length.toLocaleString()} tracks · {view.events.toLocaleString()} pending plays ·{' '}
               {new Set(view.rows.filter((r) => r.status === 'Missing').map(albumKey)).size} missing albums
             </h3>
+            {!preview && feedback && (
+              <section className="panel">
+                <h3>Recording identification</h3>
+                <p>Unique exact Plex matches can be confirmed automatically. Review recovered artists before export.</p>
+                <label>
+                  <input type="checkbox" checked={online} onChange={(e) => setOnline(e.target.checked)} /> Allow
+                  MusicBrainz searches for this run. Searches share song, artist and album names.
+                </label>
+                <div className="actions">
+                  <button disabled={!!job} onClick={() => identify()}>
+                    Identify All
+                  </button>
+                  <button disabled={!!job} onClick={() => identify(undefined, 'unresolved')}>
+                    Recheck Unresolved
+                  </button>
+                  {job && <a href="#activity">View Jobs</a>}
+                  <select
+                    aria-label="Recording status"
+                    value={evidence}
+                    onChange={(e) => {
+                      setEvidence(e.target.value);
+                      setPage(0);
+                    }}
+                  >
+                    <option value="">All identifications</option>
+                    <option value="ready">High confidence</option>
+                    <option value="review">Suggestions to review</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="unresolved">Unresolved</option>
+                  </select>
+                  {evidence === 'ready' && (
+                    <button
+                      onClick={() =>
+                        setPicked(
+                          groups
+                            .slice(current * 40, current * 40 + 40)
+                            .flatMap((g) => g.rows.map((r) => r.track_key))
+                            .slice(0, 40),
+                        )
+                      }
+                    >
+                      Select up to 40 on this page
+                    </button>
+                  )}
+                  {picked.length > 0 && (
+                    <button
+                      className="primary"
+                      onClick={() => confirmRows(view.rows.filter((r) => picked.includes(r.track_key)))}
+                    >
+                      Confirm selected ({picked.length})
+                    </button>
+                  )}
+                </div>
+                <h3>Identification export</h3>
+                <p>
+                  {feedback.total} confirmed · {feedback.new} new · {feedback.corrected} corrected · {feedback.pending}{' '}
+                  awaiting export
+                </p>
+                <p className="muted">
+                  Last export · {feedback.last ? new Date(feedback.last * 1000).toLocaleString() : 'Never'} · Automatic
+                  file export {feedback.automatic ? 'on' : 'off'}
+                </p>
+                {feedback.error && <p role="alert">{feedback.error}</p>}
+                <button onClick={download}>Download confirmed CSV</button>
+              </section>
+            )}
             {view.imported && <p>Imported {new Date(view.imported * 1000).toLocaleString()}</p>}
             {(!view.cache?.plex || !view.cache?.lidarr) && (
               <p>Inventory incomplete. Run the missing library scans in Jobs &amp; Cache and recheck matches.</p>
@@ -356,8 +601,9 @@ export default function ListeningHistory() {
               ) : (
                 <details key={g.key}>
                   <summary>
-                    {g.rows[0].artist || 'Unknown artist'} {group === 'Albums' && ' · ' + g.rows[0].album} ·{' '}
-                    {g.rows.length} tracks · {g.total} pending
+                    {g.rows[0].identity?.artist || g.rows[0].artist || 'Unknown artist'}{' '}
+                    {group === 'Albums' && ' · ' + (g.rows[0].identity?.album || g.rows[0].album)} · {g.rows.length}{' '}
+                    tracks · {g.total} pending
                   </summary>
                   {g.rows.map(track)}
                 </details>
