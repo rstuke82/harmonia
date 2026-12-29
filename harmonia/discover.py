@@ -1080,6 +1080,8 @@ def register(app):
 
     @app.put("/api/settings/lastfm")
     def save_settings(body: Settings):
+        if root_repository().load_one("listening_history", "retired"):
+            raise HTTPException(410, "Last.fm discovery was replaced by Listening History.")
         saved = lastfm_settings()
         values = body.model_dump(exclude={"api_key", "enabled"})
         values["enabled"] = bool(saved.get("enabled")) if body.enabled is None else body.enabled
@@ -1426,7 +1428,7 @@ def register(app):
 
     install_member_search(app)
 
-    from .history_links import HistorySource
+    from .history_links import Source as HistorySource
 
     class Album(BaseModel):
         history_source: HistorySource | None = None
@@ -1481,6 +1483,10 @@ def register(app):
                         ),
                     ),
                 )
+            from .history_links import requested, LedgerSource
+
+            if isinstance(body.history_source, LedgerSource):
+                requested(body.history_source, body.album_id, None, pending=True)
             return {
                 "queued": False,
                 "request_id": str(body.album_id),

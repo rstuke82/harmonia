@@ -2870,6 +2870,9 @@ def _register_routes():
     from .discover import register as register_discover
 
     register_discover(app)
+    from .listening_history import register as register_history
+
+    register_history(app)
     from .discovery_feed import register as register_suggestions
 
     register_suggestions(app)

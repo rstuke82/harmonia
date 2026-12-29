@@ -10,7 +10,14 @@ class HistorySource(BaseModel):
     album: str = Field(min_length=1, max_length=500)
 
 
-def requested(source, album_id, job_id):
+class LedgerSource(BaseModel):
+    track_keys: list[str] = Field(min_length=1, max_length=500)
+
+
+Source = HistorySource | LedgerSource
+
+
+def requested(source, album_id, job_id, *, pending=False):
     if source is None:
         return
     from .accounts import personal_repository
@@ -18,6 +25,19 @@ def requested(source, album_id, job_id):
     from .lidarr import state_put
 
     repo = personal_repository()
+    if isinstance(source, LedgerSource):
+        rows = repo.load_one("listening_history", "current", {}).get("rows", {})
+        with repo.connect() as db:
+            import json
+
+            value = json.dumps(
+                dict(album_id=str(album_id), job_id=job_id, linked_at=time.time(), pending=pending)
+            )
+            db.executemany(
+                "INSERT OR REPLACE INTO state VALUES('listening_requests',?,?)",
+                [(k, value) for k in set(source.track_keys) if k in rows],
+            )
+        return
     value = {
         **source.model_dump(),
         "target_type": "lidarr",

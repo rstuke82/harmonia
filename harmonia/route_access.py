@@ -86,6 +86,11 @@ MEMBER_ROUTES = {
     ("POST", "/api/shared-playlists/{key}/subscribe"),
     ("POST", "/api/playlists/{key:path}/recreate"),
     ("GET", "/api/discover/suggestions"),
+    ("GET", "/api/listening-history"),
+    ("POST", "/api/listening-history/preview"),
+    ("POST", "/api/listening-history/import"),
+    ("POST", "/api/listening-history/decision"),
+    ("POST", "/api/listening-history/recheck"),
     ("GET", "/api/discover"),
     ("GET", "/api/discover/history-gaps"),
     ("POST", "/api/discover/history-gaps/candidates"),
@@ -136,6 +141,11 @@ KEY_WRITE_ROUTES = {
     ("POST", "/api/v1/webhooks/lidarr"): "webhooks:lidarr",
 }
 KEY_SESSION_ONLY = {
+    "/api/listening-history",
+    "/api/listening-history/preview",
+    "/api/listening-history/import",
+    "/api/listening-history/decision",
+    "/api/listening-history/recheck",
     "/api/account/api-key",
     "/api/account/api-key/regenerate",
     "/api/account/api-key/scopes",

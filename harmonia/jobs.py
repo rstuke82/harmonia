@@ -770,6 +770,9 @@ class Manager:
         from .api_v1 import coalesce_queued_lidarr_webhooks
         from .lidarr_downloads import coalesce_queued_album_finalizers
 
+        from .listening_history import retire_discovery
+
+        retire_discovery(self.store.repository)
         coalesce_queued_lidarr_webhooks(self.store.repository)
         coalesce_queued_album_finalizers(self.store.repository)
         with self.store.repository.connect() as db:

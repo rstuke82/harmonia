@@ -98,6 +98,12 @@ def setup(store):
 
     with store.repository.connect() as db:
         db.execute("BEGIN IMMEDIATE")
+        retired = db.execute(
+            "SELECT 1 FROM state WHERE namespace='listening_history' AND key='retired'"
+        ).fetchone()
+        definitions = [d for d in DEFINITIONS if not retired or d[0] != "lastfm_refresh"]
+        if retired:
+            db.execute("DELETE FROM schedules WHERE action='lastfm_refresh'")
         # Retry Missing Matches used to be dispatched after Plex inventory scans.
         # Retire any copies left queued or running by an older build so an upgrade
         # cannot make a disabled task appear to launch itself again.
@@ -141,7 +147,7 @@ def setup(store):
             db.execute(
                 "UPDATE schedules SET enabled=0 WHERE action IN ('reconcile','retry_missing')"
             )
-            for action, scope, name, interval, start_time, worker in DEFINITIONS:
+            for action, scope, name, interval, start_time, worker in definitions:
                 db.execute(
                     "INSERT INTO schedules(id,name,action,scope,cron,timezone,enabled,next_run) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(action,scope) DO NOTHING",
                     (
@@ -178,7 +184,7 @@ def setup(store):
                 "UPDATE schedules SET cron=?,timezone=?,next_run=? WHERE id=?",
                 (aligned, zone, next_run(aligned, zone), sid),
             )
-        for action, scope, name, interval, start_time, worker in DEFINITIONS:
+        for action, scope, name, interval, start_time, worker in definitions:
             db.execute(
                 "INSERT INTO schedules(id,name,action,scope,cron,timezone,enabled,next_run) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(action,scope) DO UPDATE SET name=excluded.name",
                 (
@@ -302,6 +308,8 @@ def rows(store, startup=None):
                 )
     from .discover import lastfm_enabled
 
+    if store.repository.load_one("listening_history", "retired"):
+        return [t for t in result if t["action"] != "lastfm_refresh"]
     if not lastfm_enabled(store.repository):
         for task in result:
             if task["action"] == "lastfm_refresh":
@@ -316,6 +324,8 @@ def rows(store, startup=None):
 
 def restore_defaults(store, action=None):
     definitions = [d for d in DEFINITIONS if not action or d[0] == action]
+    if store.repository.load_one("listening_history", "retired"):
+        definitions = [d for d in definitions if d[0] != "lastfm_refresh"]
     if action and not definitions:
         raise ValueError("Unknown task")
     existing = {(s["action"], s["scope"]): s for s in store.schedules()}

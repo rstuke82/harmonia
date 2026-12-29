@@ -1,6 +1,6 @@
 """Optional Lidarr integration: read-only discovery, reviewed writes and cached metadata."""
 
-from .history_links import HistorySource
+from .history_links import Source as HistorySource
 import copy
 import hashlib
 import json
