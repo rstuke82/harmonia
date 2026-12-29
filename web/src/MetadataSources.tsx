@@ -3,20 +3,19 @@ import { request } from './api';
 import ErrorNotice from './ErrorNotice';
 
 const fields: any = {
-  artist_description: ['Artist description', ['lastfm', 'musicbrainz']],
+  artist_description: ['Artist description', ['musicbrainz']],
   artist_portrait: ['Artist portrait', ['plex', 'fanart', 'apple']],
   artist_hero: ['Artist background', ['plex', 'fanart']],
-  genres: ['Genres', ['apple', 'musicbrainz', 'lastfm']],
+  genres: ['Genres', ['apple', 'musicbrainz']],
   album_artwork: ['Album artwork', ['plex', 'coverartarchive', 'fanart', 'apple']],
   release_date: ['Release date', ['musicbrainz', 'apple']],
-  popular_tracks: ['Popular tracks', ['lastfm']],
 };
 const names: any = {
   musicbrainz: 'MusicBrainz',
   lidarr: 'Lidarr',
   apple: 'Apple Music / iTunes',
   plex: 'Plex',
-  lastfm: 'Last.fm',
+
   coverartarchive: 'Cover Art Archive',
   fanart: 'Fanart.tv',
 };
@@ -31,7 +30,7 @@ export default function MetadataSources() {
       .catch((e) => setError(e.message));
   }, []);
   function active(key: string) {
-    const values = data.source_order?.[key] || [];
+    const values = data.source_order?.[key]?.filter((v: string) => v !== 'lastfm') || [];
     return ['artist_portrait', 'artist_hero', 'album_artwork'].includes(key)
       ? ['plex', ...values.filter((v: string) => v !== 'plex')]
       : values;

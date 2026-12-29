@@ -13,7 +13,8 @@ import Tracearr from './Tracearr';
 import SharedPlaylists from './SharedPlaylists';
 import ManualMatches from './ManualMatches';
 import { useAccount, AccountButton, AccountSettings } from './Auth';
-import Discover, { Users, LastfmSettings } from './Discover';
+import ListeningHistory from './ListeningHistory';
+import Discover, { Users } from './Discover';
 import Library from './Library';
 import LibraryIssues from './LibraryIssues';
 import BulkIgnore from './BulkIgnore';
@@ -350,6 +351,7 @@ export default function App() {
             </button>
           </div>
         )}
+        {page === 'listening' && <ListeningHistory />}
         {page === 'discover' && <Discover key={route} initialQuery={decodeURIComponent(route.slice(9))} />}
         {page === 'users' && admin && <Users />}
         {page === 'issues' &&
@@ -1491,7 +1493,7 @@ function Settings({
   const groups: Record<string, string> = {
     lidarr: 'plex',
     tracearr: 'plex',
-    lastfm: 'plex',
+
     musicbrainz: 'metadata',
     fanart: 'metadata',
     matching: 'file-tools',
@@ -1517,7 +1519,7 @@ function Settings({
         <nav className="settings-subnavigation" aria-label="Settings category">
           {Object.entries(
             (groups[selected] || selected) === 'plex'
-              ? { plex: 'Plex', lidarr: 'Lidarr', tracearr: 'Tracearr', lastfm: 'Last.fm' }
+              ? { plex: 'Plex', lidarr: 'Lidarr', tracearr: 'Tracearr' }
               : (groups[selected] || selected) === 'metadata'
                 ? { metadata: 'Sources', musicbrainz: 'MusicBrainz', fanart: 'Fanart.tv' }
                 : (groups[selected] || selected) === 'file-tools'
@@ -1560,7 +1562,7 @@ function Settings({
         {selected === 'musicbrainz' && <MusicBrainzSettings />}
         {selected === 'fanart' && <FanartSettings />}
         {selected === 'tracearr' && <Tracearr />}
-        {selected === 'lastfm' && <LastfmSettings />}
+
         {selected === 'matching' && <Matching />}
         {selected === 'users' && <Users />}
         {selected === 'tasks' && <JobsPanel jobs={jobs} refresh={refresh} />}

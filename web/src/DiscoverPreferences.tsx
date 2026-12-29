@@ -35,10 +35,6 @@ export function DiscoverPreferences() {
   return (
     <section className="panel">
       <h2>Discover preferences</h2>
-      <p>
-        Your linked username identifies saved listening history. New history can only be refreshed if Last.fm API access
-        is enabled by an administrator.
-      </p>
       {error && <ErrorNotice error={error} />} {!value && !error && <p role="status">Loading preferences…</p>}
       {!value && error && <button onClick={load}>Retry</button>}
       {value && (
@@ -55,24 +51,6 @@ export function DiscoverPreferences() {
                 <option value="hard">Adventurous</option>
               </select>
               <small>Applies on the next Discover refresh if ListenBrainz is configured.</small>
-            </label>
-            <label>
-              Last.fm username
-              <input
-                value={value.lastfm_username}
-                onChange={(e) => setValue({ ...value, lastfm_username: e.target.value })}
-              />
-            </label>
-            <label className="permission-switch">
-              <input
-                type="checkbox"
-                checked={!!value.hide_available}
-                onChange={(e) => setValue({ ...value, hide_available: e.target.checked })}
-              />
-              <span>
-                <strong>Hide available albums in Discover</strong>
-                <small>Applies to Last.fm. New Discover suggestions always exclude owned albums.</small>
-              </span>
             </label>
             <button>{busy ? 'Saving…' : 'Save Changes'}</button>
           </fieldset>

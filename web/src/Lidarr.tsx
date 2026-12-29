@@ -527,7 +527,7 @@ export default function LidarrSettings() {
   );
 }
 type RequestTrack = Pick<MissingTrack, 'title' | 'artist' | 'album'> & {
-  history_source?: { history_key: string; artist: string; album: string };
+  history_source?: { track_keys: string[] } | { history_key: string; artist: string; album: string };
 };
 function AdminAddLidarrAlbum({
   track,
