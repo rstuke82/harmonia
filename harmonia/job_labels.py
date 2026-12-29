@@ -1,6 +1,7 @@
 """Presentation labels; stored job action IDs remain stable."""
 
 NAMES = {
+    "history_identify": "Identify historical recordings",
     "discovery_refresh": "Refresh Discover",
     "lastfm_refresh": "Refresh Last.fm Discovery",
     "artwork_sync": "Update Album Artwork",

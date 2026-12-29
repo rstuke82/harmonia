@@ -20,6 +20,7 @@ ACTIONS = {
     "file_audit_duplicates",
     "library_metadata",
     "library_metadata_all",
+    "history_identify",
     "discovery_refresh",
     "lastfm_refresh",
     "artist_metadata",
@@ -71,6 +72,7 @@ WORKER_ACTIONS = {
     "metadata": {
         "library_metadata",
         "library_metadata_all",
+        "history_identify",
         "discovery_refresh",
         "lastfm_refresh",
         "artist_metadata",

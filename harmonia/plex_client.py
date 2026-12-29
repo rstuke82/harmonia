@@ -200,6 +200,7 @@ class PlexAPI:
                 "album_artist": repair_text(t.get("grandparentTitle", "")),
                 "album": repair_text(t.get("parentTitle", "")),
                 "plex_id": str(t.get("ratingKey")),
+                "guid": t.get("guid") or "",
                 "plex_album_id": str(t.get("parentRatingKey") or ""),
                 "plex_album_thumb": t.get("parentThumb") or "",
                 "plex_album_art": t.get("parentArt") or "",

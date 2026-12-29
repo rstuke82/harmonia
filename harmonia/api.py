@@ -2091,6 +2091,10 @@ def _health_batch(playlists, config):
 
 
 def execute_job(action, payload):
+    if action == "history_identify":
+        from .history_identifications import execute
+
+        return execute(payload)
     if action == "recheck_missing":
         from .missing_recheck import execute
 

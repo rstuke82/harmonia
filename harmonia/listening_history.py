@@ -228,7 +228,11 @@ def present(repo, snapshot):
             status = "Missing"
         r["status"] = status
         rows.append(r)
+    from .history_identifications import annotate
+
+    feedback = annotate(repo, rows)
     return dict(
+        feedback=feedback,
         rows=rows,
         counts=Counter(r["status"] for r in rows),
         events=sum(r["events"] for r in rows),
@@ -334,6 +338,9 @@ class Decision(Confirm):
 
 
 def register(app):
+    from .history_identifications import register as register_identifications
+
+    register_identifications(app)
     from .accounts import personal_repository
 
     @app.get("/api/listening-history")
