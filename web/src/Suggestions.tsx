@@ -159,7 +159,8 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                       {[a.seed && data.source, a.provider].filter(Boolean).join(' · ')}
                     </small>
                   </div>
-                  <div className="actions">
+                  <div className={section === listened ? 'actions listening-actions' : 'actions'}>
+                    {section === listened && user?.admin && <button onClick={() => onLink(a)}>Link to Library</button>}
                     {a.requestable ? (
                       <button
                         disabled={user?.lidarr_enabled === false || (!user?.can_request && !user?.admin)}
@@ -170,13 +171,17 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                     ) : (
                       <span>{a.availability}</span>
                     )}
-                    <ActionMenu label={'Actions for ' + a.album}>
-                      <button onClick={() => hide(a)}>
-                        {section === listened ? 'Ignore album' : 'Not interested'}
+                    {section === listened ? (
+                      <button className="ignore-listened" onClick={() => hide(a)}>
+                        Ignore album
                       </button>
-                      <button onClick={() => hide(a, true)}>Don’t recommend this artist</button>
-                      {user?.admin && <button onClick={() => onLink(a)}>Already owned · Link to Library</button>}
-                    </ActionMenu>
+                    ) : (
+                      <ActionMenu label={'Actions for ' + a.album}>
+                        <button onClick={() => hide(a)}>Not interested</button>
+                        <button onClick={() => hide(a, true)}>Don’t recommend this artist</button>
+                        {user?.admin && <button onClick={() => onLink(a)}>Already owned · Link to Library</button>}
+                      </ActionMenu>
+                    )}
                   </div>
                   <div className="suggestion-feedback">
                     <ActionFeedback track={{ artist: a.artist, album: a.album }} />

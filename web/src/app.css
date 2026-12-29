@@ -9089,3 +9089,12 @@ a:focus-visible {
 .suggestion-feedback:empty {
   height: 0;
 }
+.discover-grid.suggestion-grid .album-card .listening-actions {
+  grid-template-columns: minmax(0, 1fr);
+}
+.listening-actions > .ignore-listened {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  font-size: 0.85rem;
+}

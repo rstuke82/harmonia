@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.129
+# Audit status — build 1.0.0.130
+
+## Build 130
+
+Listening history card controls retain existing permissions and reuse the library linking dialog. Other Discover menus retain artist exclusions.
 
 ## Build 129
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0.130 · Beta
+
+- Show Link to Library directly on listening history cards for admins. Keep Request Album and Ignore album visible and omit artist exclusions on these cards.
+
 ## 1.0.0.129 · Beta
 
 - Sync recent ListenBrainz plays while full exports are pending or temporarily unavailable. Retry deferred exports on the next sync and show partial coverage in Discover.
