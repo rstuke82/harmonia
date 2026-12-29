@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.124
+# Audit status — build 1.0.0.125
+
+## Build 125
+
+History defaults to the configured mirror without forwarding empty searches or errors. Public rechecks require a user action. Cache entries distinguish mirror settings and explicit public searches. Retry positions refer to the checksum-verified snapshot. Tests use simulated providers.
 
 ## Build 124
 

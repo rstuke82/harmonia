@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.125 · Beta
+
+- Default to mirror-only history searches when configured. Add independent fallback controls, public-only recheck and separate pacing and counts.
+- Defer isolated failed recordings, preserve start times and display retry countdowns. Allow three minutes for the multi-step connection test.
+
 ## 1.0.0.124 · Beta
 
 - Resume history searches after temporary MusicBrainz outages and application restarts.

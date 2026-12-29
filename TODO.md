@@ -1,8 +1,12 @@
 # To do
 
-## After Build 124
+## After Build 125
 
-- Build 125 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+- Build 126 · Optional verified 24-bit to 16-bit FLAC conversion with dithering, artwork and metadata preservation, original-file protection and progress reporting.
+
+## Build 125 completed
+
+- [x] Mirror-first history routing, failed-track retries and provider statistics.
 
 ## Build 124 completed
 
