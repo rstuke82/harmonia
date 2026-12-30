@@ -5,6 +5,7 @@ import re
 import os
 import sqlite3
 import tempfile
+import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,6 +79,26 @@ def create(repo, kind="manual"):
     stamp = datetime.now(timezone.utc)
     name = f"bridge-{stamp.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}.zip"
     dest = directory(repo) / name
+    members = [
+        m
+        for m in sorted((repo.directory / "users").glob("*/harmonia.db"))
+        if m.parent.name.isdigit() and not m.is_symlink() and not m.parent.is_symlink()
+    ]
+    # Snapshots and the pending ZIP share a filesystem. Discard each verified
+    # snapshot once it is archived, so only one uncompressed copy is needed.
+    with repo.connect() as db:
+        main_size = (
+            db.execute("PRAGMA page_count").fetchone()[0]
+            * db.execute("PRAGMA page_size").fetchone()[0]
+        )
+    sizes = [main_size] + [m.stat().st_size for m in members]
+    reserve = 16 * 1024**2
+    needed = max(sizes) + reserve + sum(sizes) // 4
+    free = shutil.disk_usage(dest.parent).free
+    if free < needed:
+        raise ValueError(
+            f"Backup needs approximately {needed / 1024**2:.0f} MB for snapshot space, only {free / 1024**2:.0f} MB free. Free space or increase the storage quota."
+        )
     with tempfile.TemporaryDirectory(dir=directory(repo), prefix=".snapshot-") as tmp:
         dbpath = Path(tmp) / "harmonia.db"
         with repo.connect() as source, closing(sqlite3.connect(dbpath)) as target:
@@ -95,15 +116,14 @@ def create(repo, kind="manual"):
         pending = Path(tmp) / "backup.zip"
         with ZipFile(pending, "w", ZIP_DEFLATED) as z:
             z.write(dbpath, "harmonia.db")
+            dbpath.unlink()
             z.writestr("config.json", startup)
             z.writestr("manifest.json", json.dumps(manifest))
-            for member in sorted((repo.directory / "users").glob("*/harmonia.db")):
-                if (
-                    not member.parent.name.isdigit()
-                    or member.is_symlink()
-                    or member.parent.is_symlink()
-                ):
-                    continue
+            for member in members:
+                if shutil.disk_usage(dest.parent).free < member.stat().st_size + reserve:
+                    raise ValueError(
+                        "Insufficient space for member database backup. Previous backups retained."
+                    )
                 snapshot = Path(tmp) / ("user-" + member.parent.name + ".db")
                 with (
                     closing(sqlite3.connect(member)) as source,
@@ -113,6 +133,7 @@ def create(repo, kind="manual"):
                     if target.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                         raise ValueError("User database snapshot verification failed")
                 z.write(snapshot, "users/" + member.parent.name + "/harmonia.db")
+                snapshot.unlink()
         pending.chmod(0o600)
         os.replace(pending, dest)
     # Daily retention is separate from manually requested and pre-restore copies.

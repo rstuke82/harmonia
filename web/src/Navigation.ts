@@ -63,7 +63,7 @@ export function installNavigation(readRoute: () => string, changed: () => void) 
   const previousRestoration = history.scrollRestoration;
   history.scrollRestoration = 'manual';
   const save = () => {
-    if (!restoring)
+    if (!restoring && readRoute() === route)
       try {
         sessionStorage.setItem(prefix + 'scroll:' + route, String(window.scrollY));
       } catch {}
@@ -77,7 +77,9 @@ export function installNavigation(readRoute: () => string, changed: () => void) 
     stop();
     const y = Number(readPage('scroll:' + route, 0)) || 0;
     restoring = true;
+    const target = route;
     const attempt = () => {
+      if (!restoring || target !== route) return;
       window.scrollTo(0, y);
       if (document.documentElement.scrollHeight - innerHeight >= y) stop();
     };
@@ -128,6 +130,7 @@ export function installNavigation(readRoute: () => string, changed: () => void) 
     if (pending && route.startsWith('track/'))
       history.replaceState({ ...history.state, bridgeOrigin: pending, bridgeTrackEntry: true }, '');
     pending = null;
+    restoring = true;
     changed();
     requestAnimationFrame(restore);
   };

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.132 · Beta
+
+- Reuse unchanged artist tracks, files and rename previews on scheduled Lidarr scans. Run Now still requests a full scan.
+- Recheck missing tracks on inventory changes, slow repeated unchanged request checks and prioritize interactive jobs over routine polling.
+- Reuse recent Lidarr status and profile data, show pending approvals and active requests, and update Discover cards in place. Preserve scroll position on return from track review.
+- Show storage by category, separate detailed job event retention from job history, and offer optional trimming during database optimization. Check available space before backups and compaction.
+
 ## 1.0.0.131 · Beta
 
 - Hide ignored or linked cards immediately, restore them on save errors and keep the current Discover view.

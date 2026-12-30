@@ -61,15 +61,38 @@ export default function Suggestions({
     const reload = (e: Event) => {
       if (savedPath((e as CustomEvent).detail.path) === path) void load();
     };
+    const requested = (e: Event) => {
+      const target = (e as CustomEvent).detail;
+      if (!target?.album_id) return;
+      setData(
+        (prev: any) =>
+          prev && {
+            ...prev,
+            rows: prev.rows.map((a: any) =>
+              a.album_id === target.album_id || (target.album && a.album === target.album && a.artist === target.artist)
+                ? { ...a, requestable: false, availability: 'Requested' }
+                : a,
+            ),
+          },
+      );
+    };
     const changed = (e: Event) => {
+      if (
+        ['/api/requests-user/add', '/api/lidarr/add', '/api/lidarr/search-existing'].includes(
+          (e as CustomEvent).detail.path,
+        )
+      )
+        return;
       if (/^\/api\/(library|requests-user|lidarr|discover)/.test((e as CustomEvent).detail.path)) void load();
     };
     void load();
+    window.addEventListener('lidarr-requested', requested);
     window.addEventListener('saved-data-changed', changed);
     window.addEventListener('saved-view-updated', reload);
     return () => {
       active = false;
       window.removeEventListener('saved-view-updated', reload);
+      window.removeEventListener('lidarr-requested', requested);
       window.removeEventListener('saved-data-changed', changed);
     };
   }, [user?.id]);

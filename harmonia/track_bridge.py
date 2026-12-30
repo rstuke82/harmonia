@@ -35,11 +35,12 @@ def scan_tracks(client, artists, albums):
     result = []
     by_album = {a["id"]: a for a in albums}
     for i, artist in enumerate(artists):
-        jobs.progress(
-            f"Scanning Lidarr tracks: {artist.get('artistName', '')} · {i + 1}/{len(artists)}",
-            completed=i,
-            total=len(artists),
-        )
+        if i % 10 == 0 or i + 1 == len(artists):
+            jobs.progress(
+                f"Scanning Lidarr tracks: {artist.get('artistName', '')} · {i + 1}/{len(artists)}",
+                completed=i,
+                total=len(artists),
+            )
         tracks = client.call("GET", "track", params={"artistId": artist["id"]}, quiet=True)
         files = client.call("GET", "trackfile", params={"artistId": artist["id"]}, quiet=True)
         if not isinstance(tracks, list) or not isinstance(files, list):
@@ -59,6 +60,7 @@ def scan_tracks(client, artists, albums):
                     "album": album.get("title", ""),
                     "album_id": album.get("foreignAlbumId"),
                     "lidarr_album_id": t.get("albumId"),
+                    "artist_id": artist["id"],
                     "recording_id": t.get("foreignRecordingId", ""),
                     "disc_number": t.get("mediumNumber", 1),
                     "track_number": t.get("trackNumber"),

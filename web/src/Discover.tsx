@@ -135,7 +135,11 @@ export function UserAlbumRequest({ track, onClose }: { track: any; onClose: () =
         request_id: result.request_id || candidate.album_id,
       });
       window.dispatchEvent(new CustomEvent('bridge-notice', { detail: { message: result.message } }));
-      window.dispatchEvent(new Event('lidarr-requested'));
+      window.dispatchEvent(
+        new CustomEvent('lidarr-requested', {
+          detail: { album_id: candidate.album_id, artist: track.artist, album: track.album },
+        }),
+      );
       onClose();
     } catch (e: any) {
       setError(e.message);

@@ -588,18 +588,19 @@ function AdminAddLidarrAlbum({
     searchController.current = controller;
     (async () => {
       try {
-        const s = await call<Settings>('/api/settings/lidarr');
+        const [s, prefs] = await Promise.all([
+          call<Settings>('/api/settings/lidarr'),
+          mbCall<MBSettings>('/api/settings/musicbrainz'),
+        ]);
         if (g !== generation.current) return;
         setSettings({ ...s, api_key: '' });
         setValue(s);
-        const prefs = await mbCall<MBSettings>('/api/settings/musicbrainz');
-        if (g !== generation.current) return;
         setMb(prefs);
         if (!s.enabled) {
           setMessage('Configure and enable Lidarr first.');
           return;
         }
-        const o = await call<Options>('/api/settings/lidarr/test', 'POST', { ...s, api_key: '' });
+        const o = await call<Options>('/api/settings/lidarr/review-options');
         if (g !== generation.current) return;
         setOptions(o);
         searching.current = true;
@@ -757,7 +758,11 @@ function AdminAddLidarrAlbum({
           detail: { message: `Search queued in Lidarr: ${a.title}.`, job_id: job.id },
         }),
       );
-      window.dispatchEvent(new Event('lidarr-requested'));
+      window.dispatchEvent(
+        new CustomEvent('lidarr-requested', {
+          detail: { album_id: a.album_id, artist: track.artist, album: track.album },
+        }),
+      );
       onClose();
     } catch (e: any) {
       setError(e.message);
@@ -790,7 +795,11 @@ function AdminAddLidarrAlbum({
           detail: { message: `Requested in Lidarr: ${selected.title}.`, job_id: job.id },
         }),
       );
-      window.dispatchEvent(new Event('lidarr-requested'));
+      window.dispatchEvent(
+        new CustomEvent('lidarr-requested', {
+          detail: { album_id: selected.album_id, artist: track.artist, album: track.album },
+        }),
+      );
       onClose();
     } catch (e: any) {
       setError(e.message);

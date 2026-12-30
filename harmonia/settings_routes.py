@@ -32,7 +32,8 @@ class CacheRequest(BaseModel):
 
 class DatabaseSettings(BaseModel):
     job_days: int = Field(default=90, ge=7, le=3650)
-    log_days: int = Field(default=30, ge=1, le=3650)
+    automatic: bool = False
+    log_days: int = Field(default=14, ge=1, le=3650)
 
 
 class FactoryResetRequest(BaseModel):
@@ -291,10 +292,14 @@ def register(app):
         except ValueError as exc:
             raise HTTPException(422, str(exc))
 
+    @app.put("/api/database/retention")
+    def save_retention(request: DatabaseSettings):
+        job_store().repository.put("database_maintenance", "settings", request.model_dump())
+        return {"saved": True}
+
     @app.post("/api/database/cleanup", status_code=202)
     def database_cleanup(request: DatabaseSettings):
         store = job_store()
-        store.repository.save({"database_maintenance": {"settings": request.model_dump()}})
         return store.get(store.enqueue("database_cleanup", request.model_dump()))
 
     @app.post("/api/database/factory-reset")

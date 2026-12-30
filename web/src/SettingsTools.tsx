@@ -286,7 +286,8 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
     [busy, setBusy] = useState(false),
     [cache, setCache] = useState('musicbrainz'),
     [jobDays, setJobDays] = useState(90),
-    [logDays, setLogDays] = useState(30),
+    [logDays, setLogDays] = useState(14),
+    [automatic, setAutomatic] = useState(false),
     [reset, setReset] = useState(false),
     [confirmation, setConfirmation] = useState(''),
     [notice, setNotice] = useState(''),
@@ -301,7 +302,11 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
   async function load(check = false) {
     setBusy(true);
     try {
-      setData(await api.database(check));
+      const result = await api.database(check);
+      setData(result);
+      setJobDays(result.settings.job_days);
+      setLogDays(result.settings.log_days);
+      setAutomatic(!!result.settings.automatic);
       setError('');
     } catch (e: any) {
       setError(e.message);
@@ -331,7 +336,7 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
           <p className="muted">Health, retained history, and disposable caches for this Harmonia installation.</p>
         </div>
         <button disabled={busy || restart} onClick={() => load(true)}>
-          Run Health Check
+          Check Health & Storage
         </button>
       </div>
       {error && <ErrorNotice error={error} />}{' '}
@@ -361,6 +366,24 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
               <strong>{data.schema_version || 'Current'}</strong>
             </div>
           </div>
+          <p>Free disk space · {mb(data.free_bytes)}</p>
+          {data.storage && (
+            <>
+              <h3>Database storage by category</h3>
+              {Object.keys(data.storage).length ? (
+                <div className="database-summary">
+                  {Object.entries(data.storage).map(([name, size]) => (
+                    <div key={name}>
+                      <small>{name}</small>
+                      <strong>{mb(Number(size))}</strong>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p>Storage breakdown unavailable on this SQLite build.</p>
+              )}
+            </>
+          )}
           {data.quick_check && (
             <p className={data.quick_check === 'ok' && !data.foreign_key_issues ? 'success-notice' : 'warning-notice'}>
               Integrity: {data.quick_check}
@@ -415,7 +438,7 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
               </select>
             </label>
             <label>
-              Diagnostic logs
+              Job details and diagnostic logs
               <select value={logDays} onChange={(e) => setLogDays(Number(e.target.value))}>
                 {[7, 14, 30, 60, 90].map((n) => (
                   <option value={n} key={n}>
@@ -428,7 +451,8 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
               disabled={active}
               onClick={async () => {
                 try {
-                  await api.cleanupDatabase(jobDays, logDays);
+                  if (!confirm('Create a safety backup and remove expired history and logs?')) return;
+                  await api.cleanupDatabase(jobDays, logDays, automatic);
                   setNotice('Database cleanup queued.');
                 } catch (e: any) {
                   setError(e.message);
@@ -438,6 +462,27 @@ export function DatabaseMaintenance({ jobs }: { jobs: Job[] }) {
               Save & Clean Now
             </button>
           </div>
+          <label>
+            <input type="checkbox" checked={automatic} onChange={(e) => setAutomatic(e.target.checked)} /> Trim expired
+            job details during Optimize Database
+          </label>
+          <p>Automatic trimming keeps job summaries. Clean Now also removes old completed jobs and diagnostic logs.</p>
+          <button
+            disabled={active}
+            onClick={async () => {
+              try {
+                await request('/api/database/retention', {
+                  method: 'PUT',
+                  body: JSON.stringify({ job_days: jobDays, log_days: logDays, automatic }),
+                });
+                setNotice('Retention settings saved.');
+              } catch (e: any) {
+                setError(e.message);
+              }
+            }}
+          >
+            Save retention
+          </button>
           <h3>Clear a cache</h3>
           <div className="database-cache">
             <select aria-label="Cache group" value={cache} onChange={(e) => setCache(e.target.value)}>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request } from './api';
-type Status = { status: string; monitored: boolean };
+type Status = { status: string; monitored: boolean; requested?: boolean; pending?: boolean };
 export default function AlbumAvailability({
   id,
   busy,
@@ -54,6 +54,8 @@ export default function AlbumAvailability({
           </a>
           <small>If Plex is missing this track, check the match.</small>
         </>
+      ) : result.requested || result.pending ? (
+        <span role="status">{result.requested ? 'Already requested' : 'Awaiting approval'}</span>
       ) : (
         <button
           className="primary"

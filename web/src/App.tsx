@@ -255,8 +255,8 @@ export default function App() {
     const notice = () => {
       void readJobs().catch(() => {});
     };
-    const changed = () => {
-      void readJobs().catch(() => {});
+    const changed = (event: Event) => {
+      if (!(event as CustomEvent).detail) notice();
       void refreshLidarrRequests();
     };
     window.addEventListener('bridge-notice', notice);
@@ -268,7 +268,7 @@ export default function App() {
   }, [readJobs]);
   const lidarrRevision = jobs
     .filter((j) => j.action === 'lidarr_add' || j.action === 'lidarr_search')
-    .map((j) => `${j.id}:${j.status}:${j.progress}`)
+    .map((j) => `${j.id}:${j.status}`)
     .join('|');
   useEffect(() => {
     if (page === 'missing' || page === 'requests' || page === 'activity' || detail || track)

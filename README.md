@@ -6,6 +6,12 @@ Bring your playlists into your own music library. Harmonia matches source tracks
 
 [Releases](https://github.com/rstuke82/harmonia/releases) · [Report an issue](https://github.com/rstuke82/harmonia/issues)
 
+## Performance and storage
+
+Scheduled Lidarr scans read the full album catalog and reuse unchanged artist details for up to six hours. Use Run Now for immediate file and rename checks. Album reviews use recent inventory or individual status checks. Refresh status bypasses the cache. Harmonia verifies live album state before changing Lidarr.
+
+Under Settings → Jobs & Cache → Database, run the health and storage check to see disk usage. Detailed events default to 14 days and job history to 90 days on new configurations. Save retention to opt into trimming expired job events during Optimize Database. Manual cleanup creates a safety backup and also removes expired jobs and logs. Compaction is a separate action. Backup space estimates allow for the largest database snapshot, estimated compressed data and a reserve. Actual ZIP size and filesystem quotas can vary.
+
 ## Features
 
 - **Playlist syncing:** Import public Spotify and Apple Music playlists, or create playlists from text. Sync manually or on a schedule.

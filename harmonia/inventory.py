@@ -72,6 +72,61 @@ def publish(repo, service, key, rows, started, *, recovery=False, **extra):
     return value
 
 
+def artist_details(client, artists, albums, rows, naming, previous):
+    from collections import defaultdict
+    from .track_bridge import scan_tracks
+    from .file_audit import rename_previews
+
+    now = time.time()
+    old = previous.get("artist_checks", {})
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["artist_id"]].append(row)
+    cached = defaultdict(list)
+    for track in previous.get("tracks", []):
+        cached[track.get("artist_id")].append(track)
+    checks = {}
+    changed = []
+    reused = []
+    for artist in artists:
+        aid = artist["id"]
+        data = [
+            {
+                k: artist.get(k)
+                for k in ("artistName", "path", "foreignArtistId", "statistics", "monitored")
+            },
+            sorted(groups[aid], key=lambda a: a["id"]),
+        ]
+        digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+        check = old.get(str(aid), {})
+        if (
+            naming
+            and naming == previous.get("naming")
+            and check.get("digest") == digest
+            and 0 <= now - check["at"] < 21600
+            and aid in cached
+        ):
+            reused.extend(cached[aid])
+            checks[str(aid)] = check
+        else:
+            changed.append(artist)
+            checks[str(aid)] = {"digest": digest, "at": now}
+    jobs.output(
+        f"Lidarr artist details: {len(changed)} fresh, {len(artists) - len(changed)} reused"
+    )
+    fresh = scan_tracks(client, changed, albums)
+    preview = rename_previews(client, {"rows": rows, "tracks": fresh})
+    for aid in preview["failed_artists"]:
+        checks.pop(str(aid), None)
+    files = {t["file_id"] for t in reused if t.get("file_id")}
+    preview["rows"].extend(
+        r
+        for r in previous.get("rename_preview", {}).get("rows", [])
+        if r.get("trackFileId") in files
+    )
+    return fresh + reused, preview, checks
+
+
 def scan(service, force=False):
     from .api import job_store, _config, _health_plex
     from .lidarr import Client, config as lidarr_config
@@ -104,6 +159,7 @@ def scan(service, force=False):
         client = Client(cfg)
         artists = client.call("GET", "artist")
         albums = client.call("GET", "album")
+        catalog_at = time.time() - (time.monotonic() - started)
         downloads = queue(client)
         try:
             naming = client.call("GET", "config/naming", quiet=True)
@@ -130,9 +186,11 @@ def scan(service, force=False):
             }
             for a in albums
         ]
-        from .track_bridge import scan_tracks
-
-        tracks = scan_tracks(client, artists, albums)
+        previous = (
+            snapshot(repo, service, key)
+            if not force and getattr(jobs.current(), "scheduled", False)
+            else {}
+        )
         album_lookup = {a["id"]: a for a in albums}
         for row in rows:
             original = album_lookup.get(row["id"], {})
@@ -156,9 +214,13 @@ def scan(service, force=False):
                 ),
                 "",
             )
-        from .file_audit import rename_previews
-
-        rename_preview = rename_previews(client, {"rows": rows, "tracks": tracks})
+        tracks, rename_preview, checks = artist_details(
+            client, artists, albums, rows, naming, previous
+        )
+        del previous
+        revision = hashlib.sha256(key.encode())
+        for track in sorted(tracks, key=lambda t: t["id"]):
+            revision.update(json.dumps(track, sort_keys=True).encode())
         jobs.progress(f"Saving {len(rows)} Lidarr albums and {len(tracks)} tracks")
 
         def artist_artwork(artist, kinds):
@@ -185,6 +247,9 @@ def scan(service, force=False):
             started,
             naming=naming if isinstance(naming, dict) else {},
             rename_preview=rename_preview,
+            catalog_at=catalog_at,
+            artist_checks=checks,
+            match_revision=revision.hexdigest(),
             artists=[
                 {
                     "id": a.get("id"),
@@ -205,7 +270,10 @@ def scan(service, force=False):
             queue=downloads,
             tracks=tracks,
         )
-        refresh_requests(repo, cfg, force=True)
+        if time.monotonic() - started < 60:
+            refresh_requests(repo, cfg, force=True, catalog=albums, queue_rows=downloads)
+        else:
+            refresh_requests(repo, cfg, force=True)
     from .library import invalidate as invalidate_library
 
     invalidate_library()
@@ -214,10 +282,12 @@ def scan(service, force=False):
 
     queue_pending(root_repository())
     reconciliation = queue_reconciliation(repo)
-    from .missing_recheck import queue_scan
+    from .missing_recheck import queue_scan, lidarr_changed
 
     if service == "plex":
         queue_scan(repo, result)
+    else:
+        lidarr_changed(repo, result["match_revision"])
     from .accounts import member_stores, as_user, actor, is_owner
 
     if not actor() or is_owner(actor()):
@@ -245,6 +315,8 @@ def scan(service, force=False):
                 queue_reconciliation(member_store.repository)
                 if service == "plex":
                     queue_scan(member_store.repository, member_scan)
+                else:
+                    lidarr_changed(member_store.repository, result["match_revision"])
     failed = (result.get("rename_preview") or {}).get("failed_artists", [])
     summary = f"Scanned {result['count']} {service} items; inventories linked to Harmonia tracks."
     if failed:

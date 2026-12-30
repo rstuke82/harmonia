@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.131
+# Audit status — build 1.0.0.132
+
+## Build 132
+
+Checked job detail expiry, active job protection, low-space rejection, backup and restore, artist detail reuse, cache replacement, inventory triggers, poll backoff and request guards. Live scan savings and backup capacity depend on library changes, compression and filesystem quotas.
 
 ## Build 131
 

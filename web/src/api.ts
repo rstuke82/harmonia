@@ -133,6 +133,15 @@ export function savedPath(path: string) {
   return url.pathname + url.search;
 }
 export function changedData(path: string) {
+  if (
+    [
+      '/api/discover/library-albums/search',
+      '/api/requests-user/search-jobs',
+      '/api/lidarr/preview',
+      '/api/lidarr/search',
+    ].includes(path)
+  )
+    return;
   if (!/^\/api\/(library|discover|requests-user|lidarr|settings|account)/.test(path)) return;
   generation++;
   window.dispatchEvent(new CustomEvent('saved-data-changed', { detail: { path, generation } }));
@@ -360,8 +369,8 @@ export const api = {
   database: (check = false) => request<any>(`/api/database${check ? '?check=true' : ''}`),
   clearDatabaseCache: (group: string) =>
     request<any>('/api/database/cache', { method: 'POST', body: JSON.stringify({ group }) }),
-  cleanupDatabase: (job_days: number, log_days: number) =>
-    request<Job>('/api/database/cleanup', { method: 'POST', body: JSON.stringify({ job_days, log_days }) }),
+  cleanupDatabase: (job_days: number, log_days: number, automatic = false) =>
+    request<Job>('/api/database/cleanup', { method: 'POST', body: JSON.stringify({ job_days, log_days, automatic }) }),
   factoryReset: (confirmation: string) =>
     request<any>('/api/database/factory-reset', { method: 'POST', body: JSON.stringify({ confirmation }) }),
   matching: () => request<any>('/api/settings/matching'),

@@ -45,7 +45,9 @@ def save(repo, album, **changes):
             except (TypeError, ValueError):
                 pass
         meaningful = any(
-            value.get(k) != v for k, v in changes.items() if k != "download_checked_at"
+            value.get(k) != v
+            for k, v in changes.items()
+            if k not in {"download_checked_at", "plex_checked_at"}
         )
         value.update(changes)
         if meaningful:

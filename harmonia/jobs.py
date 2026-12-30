@@ -126,7 +126,10 @@ def dispatch_priority(job):
         worker_for(job["action"]) != "views",
         (job.get("payload") or {}).get("view_priority", 2)
         if job["action"] == "prepare_views"
-        else 0,
+        else int(
+            bool(job.get("schedule_id"))
+            or job["action"] in {"request_status", "reconcile_availability"}
+        ),
     )
 
 
@@ -735,6 +738,7 @@ class Store:
 
 class Context:
     def __init__(self, store, job, stop):
+        self.scheduled = bool(job.get("schedule_id"))
         self.store, self.id, self.action, self.stop = store, job["id"], job["action"], stop
         from .config import Config
 

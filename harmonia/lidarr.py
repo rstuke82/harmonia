@@ -603,6 +603,19 @@ def resolve(client, album_id):
     return album
 
 
+def review_options(repo, cfg):
+    saved = repo.load_one("lidarr_review", "profiles", {})
+    if saved.get("config") == fingerprint(cfg) and time.time() - saved["at"] < 120:
+        return saved["options"]
+    options = Client(cfg).options()
+    repo.put(
+        "lidarr_review",
+        "profiles",
+        {"config": fingerprint(cfg), "at": time.time(), "options": options},
+    )
+    return options
+
+
 def prepare(repo, request):
     cfg = enabled(repo)
     client = Client(cfg)
@@ -613,7 +626,7 @@ def prepare(repo, request):
         "Album review",
         f"Started read-only review of release group {request.album_id}; loading Lidarr profiles",
     )
-    options = client.options()
+    options = review_options(repo, cfg)
     _record_log("INFO", "Album review", "Lidarr profiles loaded; validating album options")
     defaults = request.model_dump(exclude={"album_id"})
     validate_defaults(defaults, options)
@@ -632,8 +645,9 @@ def prepare(repo, request):
         "Album review",
         f"Resolved {album.get('title')} — {artist.get('artistName')}; checking whether album exists in Lidarr",
     )
-    current = client.call("GET", "album", params={"foreignAlbumId": str(request.album_id)})
-    existing = next((a for a in current if a.get("foreignAlbumId") == str(request.album_id)), None)
+    from .album_status import find
+
+    existing = find(repo, cfg, str(request.album_id))
     if existing:
         guard(repo, existing)
     if (
@@ -739,6 +753,8 @@ def execute_add(payload):
             "Lidarr settings changed after review. Review this album again before adding it."
         )
     client = Client(cfg)
+    from .album_status import remember
+
     defaults = payload["defaults"]
     jobs.progress("Checking the reviewed album in Lidarr")
     album = resolve(client, payload["album_id"])
@@ -804,10 +820,13 @@ def execute_add(payload):
         from .lidarr_requests import save
 
         save(repo, payload["album_id"], lidarr_id=result.get("id"), status="added", error="")
+        remember(repo, cfg, payload["album_id"], {**body, **result})
         return finish_search(repo, client, payload, result.get("id"), added=True)
     if defaults["monitor_album"] and not existing.get("monitored"):
         jobs.progress("Monitoring the selected album in Lidarr")
         client.call("PUT", "album/monitor", json={"albumIds": [existing["id"]], "monitored": True})
+        existing["monitored"] = True
+    remember(repo, cfg, payload["album_id"], existing)
     from .lidarr_requests import save
 
     save(repo, payload["album_id"], lidarr_id=existing["id"], status="added", error="")
@@ -1031,6 +1050,10 @@ def retry_search(payload):
         client.call(
             "PUT", "album/monitor", json={"albumIds": [record["lidarr_id"]], "monitored": True}
         )
+        album["monitored"] = True
+    from .album_status import remember
+
+    remember(repo, cfg, payload["album_id"], album)
     return finish_search(
         repo,
         client,
@@ -1056,6 +1079,11 @@ def register(app):
     def saved_tags():
         return Client(config(repository())).call("GET", "tag")
 
+    @app.get("/api/settings/lidarr/review-options")
+    def profiles_for_review():
+        repo = repository()
+        return review_options(repo, enabled(repo))
+
     @app.post("/api/settings/lidarr/test")
     def test(request: Settings):
         return Client(merged(request, repository())).options()
@@ -1065,7 +1093,9 @@ def register(app):
         client = Client(merged(request, repository()))
         current = client.call("GET", "tag")
         existing = next((t for t in current if t.get("label") == request.label), None)
-        return existing or client.call("POST", "tag", json={"label": request.label})
+        result = existing or client.call("POST", "tag", json={"label": request.label})
+        repository().delete("lidarr_review", "profiles")
+        return result
 
     @app.put("/api/settings/lidarr")
     def save(request: Settings):

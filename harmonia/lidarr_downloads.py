@@ -314,6 +314,8 @@ def _request_is_active(record, timestamp):
 
 def status_poll_due(repo, cfg):
     """Fast polling for unfinished imports, slow reconciliation for idle history."""
+    from datetime import datetime, timezone
+
     server = server_id(cfg)
     records = [
         r
@@ -324,14 +326,16 @@ def status_poll_due(repo, cfg):
         return False
     with repo.connect() as db:
         if db.execute(
-            "SELECT 1 FROM jobs WHERE action='request_status' AND status IN ('queued','running','cancelling') LIMIT 1"
+            "SELECT 1 FROM jobs WHERE action IN ('request_status','lidarr_scan') AND status IN ('queued','running','cancelling') LIMIT 1"
         ).fetchone():
             return False
         previous = db.execute(
             "SELECT finished_at FROM jobs WHERE action='request_status' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1"
         ).fetchone()
-    from datetime import datetime
-
+        repeated = db.execute(
+            "SELECT 1 FROM jobs WHERE action='request_status' AND status='completed' AND finished_at >= ? LIMIT 1 OFFSET 2",
+            (datetime.fromtimestamp(time.time() - 900, timezone.utc).isoformat(),),
+        ).fetchone()
     if not previous:
         return True
     try:
@@ -341,6 +345,8 @@ def status_poll_due(repo, cfg):
         finished = datetime.fromisoformat(previous[0]).timestamp()
         # Webhooks and explicit re-searches should not wait for idle reconciliation.
         latest = max(_request_event_at(r) for r in records)
+        if active and latest and timestamp - latest > 300 and repeated:
+            interval = 120
         return latest > finished or timestamp - finished >= interval
     except (ValueError, TypeError):
         return True
@@ -351,7 +357,7 @@ def invalidate_catalog(server):
     _catalog.pop(server, None)
 
 
-def snapshot(repo, cfg, force=False):
+def snapshot(repo, cfg, force=False, *, catalog=None, queue_rows=None):
     from .lidarr import Client
     from .api import _record_log
 
@@ -371,13 +377,18 @@ def snapshot(repo, cfg, force=False):
     try:
         _last[server] = time.monotonic()
         client = Client(cfg)
-        items = queue(client)
+        items = queue(client) if queue_rows is None else queue_rows
         # One catalog read supplies imported-file counts for all requested albums.
         cached = _catalog.get(server)
         if force or not cached or time.monotonic() - cached[0] > 60:
             cached = (
                 time.monotonic(),
-                {a["id"]: a for a in client.call("GET", "album", quiet=True)},
+                {
+                    a["id"]: a
+                    for a in (
+                        client.call("GET", "album", quiet=True) if catalog is None else catalog
+                    )
+                },
             )
             _catalog.clear()
             _catalog[server] = cached

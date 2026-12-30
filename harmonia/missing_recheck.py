@@ -31,7 +31,16 @@ def queue_import(repo):
         queue_scan(repo, scan, imported=True)
 
 
-def queue_scan(repo, scan, imported=False):
+def lidarr_changed(repo, revision):
+    if repo.load_one("missing_scan", "lidarr_revision", None) == revision:
+        return
+    repo.put("missing_scan", "lidarr_revision", revision)
+    scan = repo.load_one("inventory", "plex", {})
+    if scan.get("identity"):
+        queue_scan(repo, scan, trigger="Lidarr scan")
+
+
+def queue_scan(repo, scan, imported=False, trigger="Plex scan"):
     from .accounts import actor
 
     user = actor() or {}
@@ -59,6 +68,7 @@ def queue_scan(repo, scan, imported=False):
     )
     digest = hashlib.sha256()
     digest.update(scan["identity"].encode())
+    digest.update(repo.load_one("missing_scan", "lidarr_revision", "").encode())
     digest.update(json.dumps(stale, sort_keys=True).encode())
     for row in sorted(scan["rows"], key=lambda t: str(t.get("plex_id"))):
         digest.update(json.dumps([row.get(f) for f in fields], sort_keys=True).encode())
@@ -66,7 +76,7 @@ def queue_scan(repo, scan, imported=False):
     if imported or repo.load_one("missing_scan", "completed", None) != fingerprint:
         jobs.Store(repo).enqueue(
             "recheck_missing",
-            {"scan": fingerprint, "trigger_label": "Lidarr import" if imported else "Plex scan"},
+            {"scan": fingerprint, "trigger_label": "Lidarr import" if imported else trigger},
         )
 
 
@@ -233,6 +243,11 @@ def execute(payload):
     user = actor() or {}
     if not user.get("admin") and user.get("can_playlists", True) is False:
         return {"summary": "Playlist changes disabled."}
+    if payload.get("scan") and payload.get("trigger_label") in ("Plex scan", "Lidarr scan"):
+        from .accounts import personal_repository
+
+        if personal_repository().load_one("missing_scan", "completed", None) == payload["scan"]:
+            return {"summary": "No library changes since the last recheck."}
     config = _config(read_only=True)
     library = playable_tracks()
     tracks = {
@@ -251,8 +266,9 @@ def execute(payload):
             raise ValueError("Inventory or aliases changed during matching. Retry the recheck.")
         result = apply(current, payload, decisions, {str(t["plex_id"]): t for t in library})
         current.save()
-        if payload.get("scan") and not any(
-            reason == PENDING_INVENTORY for _, reason in decisions.values()
+        if payload.get("scan") and (
+            current.repository.load_one("missing_scan", "lidarr_revision", None)
+            or not any(reason == PENDING_INVENTORY for _, reason in decisions.values())
         ):
             state_put(current.repository, "missing_scan", "completed", payload["scan"])
         return result

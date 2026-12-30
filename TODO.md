@@ -3,15 +3,15 @@
 ## Outstanding work across the listening history transition
 
 - [ ] Show a numeric Ready to Sync playlist badge and hide it at zero.
-- [ ] Restore playlist scroll position, sorting, filters and track review context.
-- [ ] Use cached Lidarr availability before album requests.
+- [x] Restore playlist scroll position, sorting, filters and track review context.
+- [x] Use cached Lidarr availability before album requests.
 - [ ] Audit and eliminate redundant Lidarr API requests.
-- [ ] Update affected cache entries after successful album requests.
-- [ ] Improve return navigation after requesting an album without a full reload.
+- [x] Update affected cache entries after successful album requests.
+- [x] Improve return navigation after requesting an album without a full reload.
 - [ ] Compare Recheck Missing Tracks frequency with lightweight Health Checks and event-driven updates.
-- [ ] Display Lidarr presence, availability and monitoring status before submission.
+- [x] Display Lidarr presence, availability and monitoring status before submission.
 
-- [ ] Review job event retention and disk use separately. Preserve job summaries and investigate high-volume jobs before any cleanup.
+- [x] Review job event retention and disk use separately. Preserve job summaries and investigate high-volume jobs before any cleanup.
 - [ ] Verify ListenBrainz sync with live accounts and evaluate backdated imports, recording identification and external ledger feedback.
 
 ## After Build 127

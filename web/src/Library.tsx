@@ -615,7 +615,7 @@ export default function Library({
         window.dispatchEvent(
           new CustomEvent('bridge-notice', { detail: { message: 'Album search queued.', job_id: job.id } }),
         );
-        window.dispatchEvent(new Event('lidarr-requested'));
+        window.dispatchEvent(new CustomEvent('lidarr-requested', { detail: { album_id: album.musicbrainz_id } }));
         return;
       }
       const settings = await request<any>('/api/settings/lidarr');
@@ -650,7 +650,7 @@ export default function Library({
           detail: { message: `Requested in Lidarr: ${album.title}.`, job_id: job.id },
         }),
       );
-      window.dispatchEvent(new Event('lidarr-requested'));
+      window.dispatchEvent(new CustomEvent('lidarr-requested', { detail: { album_id: album.musicbrainz_id } }));
       window.dispatchEvent(new Event('jobs-refresh'));
     } catch (e: any) {
       setError(e.message);

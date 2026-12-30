@@ -1667,8 +1667,9 @@ def validated_payload(action, payload):
         return {}
     if action == "database_cleanup":
         return {
+            "automatic": bool(payload.get("automatic", False)),
             "job_days": max(7, min(3650, int(payload.get("job_days", 90)))),
-            "log_days": max(1, min(3650, int(payload.get("log_days", 30)))),
+            "log_days": max(1, min(3650, int(payload.get("log_days", 14)))),
         }
     if action == "remove":
         return RemoveRequest(**payload).model_dump()
