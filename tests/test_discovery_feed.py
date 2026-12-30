@@ -157,6 +157,21 @@ class DiscoveryTests(unittest.TestCase):
             lb.update({"token": "invalid"}, {})
         recent.assert_not_called()
 
+    def test_diagnostics_show_stage_without_token_or_response_body(self):
+        for error, expected in [
+            (src.ServiceError("ListenBrainz", 429), "HTTP 429"),
+            (ValueError("sensitive-token"), "processing error"),
+        ]:
+            with (
+                patch.object(lb, "recent", side_effect=error),
+                self.assertRaises(ValueError) as caught,
+            ):
+                lb.sync()
+            self.assertIn("Recent listens", str(caught.exception))
+            self.assertIn(expected, str(caught.exception))
+            self.assertNotIn("sensitive-token", str(caught.exception))
+            self.assertIn("Previous data retained", str(caught.exception))
+
     def test_sync_failure_preserves_saved_data(self):
         with patch.object(lb, "recent", return_value=[self.listen()]):
             lb.sync()

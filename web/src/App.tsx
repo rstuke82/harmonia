@@ -127,6 +127,16 @@ export default function App() {
     setMessageKind(kind);
   };
   const [revision, setRevision] = useState(0);
+  const [ready, setReady] = useState<Record<string, { reasons: string[] }> | null>(null);
+  usePolling(
+    async () => setReady(await request<Record<string, { reasons: string[] }>>('/api/playlists/ready')),
+    () => 45000,
+    'ready-refresh',
+  );
+  useEffect(() => {
+    if (revision) window.dispatchEvent(new Event('ready-refresh'));
+  }, [revision]);
+  const readyCount = Object.keys(ready || {}).length;
   const jobsRef = useRef<Job[]>([]);
   const initializedJobs = useRef(false);
   const refreshPage = useCallback(async () => {
@@ -293,7 +303,7 @@ export default function App() {
           (page === 'missing' || page === 'requests' || page === 'activity' || !!detail || !!track)
         }
       />
-      <DesktopNavigation jobs={jobs} page={page} admin={admin} health={health} />
+      <DesktopNavigation readyCount={readyCount} jobs={jobs} page={page} admin={admin} health={health} />
       <main>
         <header>
           <a className="mobile-brand" href="#discover" aria-label="Harmonia home">
@@ -459,7 +469,16 @@ export default function App() {
             key={route}
             initialView={route.startsWith('playlists/view/') ? route.slice(15) : undefined}
             loaded={loaded.playlists}
-            playlists={playlists}
+            busy={active.some((j) => j.action === 'sync' || j.action === 'match_batch')}
+            playlists={
+              ready
+                ? playlists.map((p) => ({
+                    ...p,
+                    ready_to_sync: !!ready[p.key],
+                    ready_reasons: ready[p.key]?.reasons,
+                  }))
+                : playlists
+            }
             enqueue={enqueue}
             refresh={refresh}
           />
@@ -499,7 +518,7 @@ export default function App() {
           <Settings tab={route.split('/')[1] || ''} jobs={jobs} refresh={refresh} setMessage={setMessage} />
         )}
       </main>
-      <MobileNavigation jobs={jobs} page={page} admin={admin} health={health} />
+      <MobileNavigation readyCount={readyCount} jobs={jobs} page={page} admin={admin} health={health} />
     </div>
   );
 }
@@ -1306,6 +1325,11 @@ function Detail({
             enqueue={enqueue}
             refresh={load}
           />
+          {data.playlist.ready_to_sync && (
+            <p className="muted">
+              <strong>Ready to Sync</strong> · {data.playlist.ready_reasons?.join(' · ')}
+            </p>
+          )}
           <PlaylistSchedule playlistKey={playlistKey} />
           <p>{data.metadata.description}</p>
           {data.source_refresh_required && (

@@ -201,6 +201,7 @@ class MatchState:
             "title": repair_text(plex_track.get("title", "")),
             "artist": repair_text(plex_track.get("artist", "")),
             "album": repair_text(plex_track.get("album", "")),
+            **{k: plex_track[k] for k in ("duration", "recording_id") if plex_track.get(k)},
         }
 
     def _remember_match_snapshot(
@@ -257,6 +258,7 @@ class MatchState:
                     "title": repair_text(previous.get("title", "")),
                     "artist": repair_text(previous.get("artist", "")),
                     "album": repair_text(previous.get("album", "")),
+                    **{k: previous[k] for k in ("duration", "recording_id") if previous.get(k)},
                 }
 
                 return snapshot
@@ -307,6 +309,7 @@ class MatchState:
             for playlist in self.config.config.get("playlists", []):
                 if f"{playlist.get('source', '')}:{playlist.get('source_id', '')}" == mapping_key:
                     playlist["ready_to_sync"] = True
+                    playlist["manual_pending"] = True
 
     def _remove_match_provenance(
         self,

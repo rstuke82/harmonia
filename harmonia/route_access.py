@@ -21,6 +21,7 @@ MEMBER_ROUTES = {
     ("GET", "/api/account/manual-matches"),
     ("PUT", "/api/account/api-key/scopes"),
     ("GET", "/api/playlists"),
+    ("GET", "/api/playlists/ready"),
     ("PATCH", "/api/playlists/{playlist_key:path}"),
     ("GET", "/api/detail-progress/{progress_id}"),
     ("GET", "/api/playlists/{playlist_key:path}/detail"),

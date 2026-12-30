@@ -6,6 +6,12 @@ Bring your playlists into your own music library. Harmonia matches source tracks
 
 [Releases](https://github.com/rstuke82/harmonia/releases) · [Report an issue](https://github.com/rstuke82/harmonia/issues)
 
+## Playlist recovery
+
+When library scans find a safe replacement for a missing automatic match, Harmonia marks the playlist ready. Playlists shows the reason and the ten most recent recoveries across playlists, starting with Build 133. Review ambiguous or previously manual selections yourself. Library checks do not write to Plex.
+
+Sync All Ready includes ready playlists outside the current filters, including manual-only playlists, and applies their queued match edits. It skips playlists still awaiting source review. Individual sync controls and existing schedules remain available.
+
 ## Performance and storage
 
 Scheduled Lidarr scans read the full album catalog and reuse unchanged artist details for up to six hours. Use Run Now for immediate file and rename checks. Album reviews use recent inventory or individual status checks. Refresh status bypasses the cache. Harmonia verifies live album state before changing Lidarr.

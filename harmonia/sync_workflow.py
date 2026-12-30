@@ -295,6 +295,22 @@ class PlaylistWorkflow:
         else:
             self._save_source_snapshot(mapping_key, observed_source_tracks)
 
+        if not operation_error:
+            from .playlist_readiness import recovered
+
+            playlist_entry.pop("manual_pending", None)
+            playlist_entry.pop("recovery_pending", None)
+            for item in match_stats.get("recovered_lost", []):
+                source = item["source"]
+                target = next(
+                    (
+                        row
+                        for row in plex_library
+                        if str(row["plex_id"]) == str(item["replacement_plex_id"])
+                    ),
+                    {},
+                )
+                recovered(playlist_entry, dict(source, status="lost"), target, pending=False)
         self.config.save()
         if not operation_error:
             from .source_review import clear, NAMESPACE

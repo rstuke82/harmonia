@@ -25,6 +25,8 @@ export type Playlist = {
   source_url: string;
   settings_pending?: boolean;
   ready_to_sync?: boolean;
+  ready_reasons?: string[];
+  recent_recoveries?: { artist: string; title: string; album: string; at: string; replacement: boolean }[];
   schedule?: { mode: string; next_run?: string };
   source_name?: string;
   source_owner?: string;
@@ -297,6 +299,8 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
     const result = await response.json();
     if (init?.method && init.method !== 'GET') {
       changedData(path);
+      if (/^\/api\/(matches|playlists|source-review|account\/manual-matches|missing)/.test(path))
+        window.dispatchEvent(new Event('ready-refresh'));
       window.dispatchEvent(new Event('jobs-refresh'));
     }
     return result;

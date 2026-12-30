@@ -102,6 +102,11 @@ class TrackMatching:
         ignored_matches = []
         from .user_preferences import track_blocker
 
+        prior_lost = {
+            f"{t['title']}|{t['artist']}": t
+            for t in getattr(self.config, "missing", {}).get(mapping_key, [])
+            if t.get("status") == "lost"
+        }
         excluded = track_blocker(getattr(self.config, "repository", None))
 
         for i, track in enumerate(
@@ -286,12 +291,23 @@ class TrackMatching:
                             search_key,
                         )
 
+            if (
+                search_key not in playlist_mapping
+                and not stale_cached_mapping
+                and search_key in prior_lost
+            ):
+                previous = prior_lost[search_key]
+                stale_cached_mapping = was_mapped = True
+                previous_match = previous.get("previous_match") or {}
+                stale_provenance = previous.get("previous_provenance", "legacy")
+                allow_automatic_match = stale_provenance == "automatic"
             if not cached_valid and allow_automatic_match:
-                plex_id = replacement or Matcher.match_track(
-                    track,
-                    plex_library,
-                    playlist_mapping,
-                )
+                if stale_cached_mapping:
+                    from .sync_recovery import choose
+
+                    plex_id = replacement or choose(track, previous_match, plex_library, plex_by_id)
+                else:
+                    plex_id = Matcher.match_track(track, plex_library, playlist_mapping)
 
                 if plex_id:
                     plex_id = str(plex_id)

@@ -25,6 +25,17 @@ def label(track):
 
 def choose(source, old, library, lookup):
     """Require normal automatic acceptance plus independent recording evidence."""
+    if (
+        source.get("recording_id")
+        and old.get("recording_id")
+        and source["recording_id"] != old["recording_id"]
+    ):
+        return None
+    source = {
+        **source,
+        "duration": source.get("duration") or old.get("duration"),
+        "recording_id": source.get("recording_id") or old.get("recording_id"),
+    }
     pid = Matcher.match_track(source, library, {})
     target = lookup.get(str(pid))
     if not pid or not target:
@@ -46,6 +57,8 @@ def choose(source, old, library, lookup):
         return None
     length = seconds(target)
     reference = seconds(source) or seconds(old)
+    if seconds(old) and length and abs(seconds(old) - length) > 5:
+        return None
     if not length or not reference or abs(length - reference) > 5:
         return None
     # Do not let the catalog's first result break a genuine tie between files.

@@ -2,7 +2,7 @@
 
 ## Outstanding work across the listening history transition
 
-- [ ] Show a numeric Ready to Sync playlist badge and hide it at zero.
+- [x] Show a numeric Ready to Sync playlist badge and hide it at zero.
 - [x] Restore playlist scroll position, sorting, filters and track review context.
 - [x] Use cached Lidarr availability before album requests.
 - [ ] Audit and eliminate redundant Lidarr API requests.

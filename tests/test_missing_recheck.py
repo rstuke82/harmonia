@@ -202,6 +202,74 @@ class RecheckTests(unittest.TestCase):
             diag["findings"], {"Broken track association": 1, "Broken album association": 1}
         )
 
+    def test_edition_recovery_and_ready_scope(self):
+        from harmonia.playlist_readiness import ready
+
+        self.plex[0]["album"] = "Short n' Sweet (Deluxe Edition)"
+        self.cfg.missing = {
+            self.key: [
+                dict(
+                    self.track,
+                    status="lost",
+                    previous_provenance="automatic",
+                    duration=None,
+                    previous_match=dict(self.track, plex_id="old"),
+                )
+            ]
+        }
+        self.assertEqual(self.run_job()["matched"], 1)
+        self.assertEqual(ready(self.cfg)[self.key]["reasons"], ["Recovered tracks"])
+        row = self.cfg.config["playlists"][0]["recent_recoveries"][0]
+        self.assertTrue(row["replacement"])
+        self.assertEqual(row["album"], self.plex[0]["album"])
+        self.repo.put("playlist_reviews", "spotify:1", {"decision": "pending"})
+        self.repo.put("playlist_sync_state", "spotify:1", {"error": "failed"})
+        self.repo.put("playlist_sync_state", "spotify:3", {"error": "failed"})
+        self.repo.put("match_drafts", "a", {"playlist_key": "spotify:4"})
+        self.assertEqual(ready(self.cfg)["spotify:4"]["reasons"], ["Queued match edits"])
+        payload = api.validated_payload(
+            "sync",
+            {
+                "scope": "selected",
+                "playlist_keys": [self.key, self.key, "spotify:1", "spotify:2", "other"],
+                "ready_only": True,
+            },
+        )
+        with (
+            patch.object(api, "_config", return_value=self.cfg),
+            patch.object(api, "job_store", return_value=Store(self.repo)),
+            patch.object(api, "_execute_job") as execute,
+        ):
+            api.execute_job("sync", payload)
+            self.assertEqual(execute.call_args.args[1]["playlist_keys"], [self.key])
+            self.cfg.config["playlists"][0]["ready_to_sync"] = False
+            self.assertEqual(api.execute_job("sync", payload)["total"], 0)
+            execute.assert_called_once()
+
+    def test_lost_preserves_prior_identity(self):
+        lost = dict(
+            self.track,
+            status="lost",
+            previous_provenance="automatic",
+            previous_match=dict(self.track, recording_id="one"),
+        )
+        self.cfg.missing = {self.key: [lost]}
+        self.plex[0]["recording_id"] = "two"
+        self.assertEqual(self.run_job()["matched"], 0)
+        self.plex[0]["recording_id"] = "one"
+        self.plex.append(dict(self.plex[0], plex_id="other"))
+        self.assertEqual(self.run_job()["matched"], 0)
+        self.assertFalse(self.cfg.config["playlists"][0].get("ready_to_sync"))
+        lost["previous_provenance"] = "manual"
+        syncer = Syncer(self.cfg)
+        with (
+            patch.object(syncer, "_get_plex"),
+            patch("harmonia.track_bridge.context", return_value=None),
+        ):
+            result = syncer._match_source_tracks([self.track], self.key, plex_library=self.plex[:1])
+        self.assertFalse(result[0])
+        self.assertEqual(result[1][0]["previous_provenance"], "manual")
+
     def test_replay_lost_after_import(self):
         track = dict(title="Comatose", artist="Skillet", album="Comatose", duration=230)
         key = "Comatose|Skillet"

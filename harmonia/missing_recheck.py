@@ -52,7 +52,8 @@ def queue_scan(repo, scan, imported=False, trigger="Plex scan"):
         {str(t.get("plex_id")) for t in scan["rows"]},
     )
     stale = {k: v for k, v in stale.items() if v}
-    if not stale and not any(repo.load("missing").values()):
+    missing = repo.load("missing")
+    if not stale and not any(missing.values()):
         return
     # Ignore scan time, artwork changes and provider ordering.
     fields = (
@@ -70,6 +71,18 @@ def queue_scan(repo, scan, imported=False, trigger="Plex scan"):
     digest.update(scan["identity"].encode())
     digest.update(repo.load_one("missing_scan", "lidarr_revision", "").encode())
     digest.update(json.dumps(stale, sort_keys=True).encode())
+    # A previously synced track can become LOST after the last recheck.
+    lost = {
+        key: sorted(
+            signature(t)
+            for t in tracks
+            if t.get("status") == "lost" and t.get("previous_provenance") == "automatic"
+        )
+        for key, tracks in missing.items()
+    }
+    digest.update(
+        json.dumps({key: values for key, values in lost.items() if values}, sort_keys=True).encode()
+    )
     for row in sorted(scan["rows"], key=lambda t: str(t.get("plex_id"))):
         digest.update(json.dumps([row.get(f) for f in fields], sort_keys=True).encode())
     fingerprint = digest.hexdigest()
@@ -93,6 +106,7 @@ def signature(t):
                 "recording_id",
                 "source_id",
                 "status",
+                "previous_match",
             )
         },
         sort_keys=True,
@@ -149,7 +163,15 @@ def groups(config, payload, playable=None):
                 if "title" in payload and not syncer._same_missing_identity(track, payload):
                     continue
                 by_search.setdefault(search, []).append(
-                    dict(track, status="lost", previous_provenance="automatic", _stale=True)
+                    dict(
+                        track,
+                        status="lost",
+                        previous_provenance="automatic",
+                        previous_match=config.match_metadata.get(key, {})
+                        .get(search, {})
+                        .get("matched_track", {}),
+                        _stale=True,
+                    )
                 )
         for search, tracks in by_search.items():
             reason = next(
@@ -176,7 +198,7 @@ def evaluate(self, source_tracks, mapping_key, plex_library, **kwargs):
         token = Matcher.rejection_trace.set(trace)
         try:
             pid = (
-                choose(track, track, plex_library, lookup)
+                choose(track, track.get("previous_match") or track, plex_library, lookup)
                 if track.get("status") == "lost"
                 else Matcher.match_track(track, plex_library, {})
             )
@@ -215,7 +237,9 @@ def apply(config, payload, decisions, lookup):
         syncer._set_match_provenance(
             key, search, "automatic", matched_track=lookup[pid], plex_id=pid
         )
-        playlist["ready_to_sync"] = True
+        from .playlist_readiness import recovered
+
+        recovered(playlist, tracks[0], lookup[pid])
         affected.add(key)
         resolved += len(tracks)
         matched_keys.setdefault(key, set()).add(search)

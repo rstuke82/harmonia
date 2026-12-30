@@ -34,6 +34,7 @@ export function failRead(path: string, route: string, message: string) {
 function name(path: string) {
   const url = new URL(path, location.origin),
     p = url.pathname;
+  if (p === '/api/playlists/ready') return '';
   if (/^\/api\/playlists(?:\/|$)/.test(p) && !p.endsWith('/health'))
     return p === '/api/playlists' ? 'playlists' : 'playlist details';
   if (/^\/api\/library(?:\/|$)/.test(p)) return 'Library';

@@ -5,7 +5,8 @@ import time
 from collections import Counter
 from tempfile import TemporaryFile
 from urllib.parse import quote
-from zipfile import ZipFile
+from zipfile import ZipFile, BadZipFile
+from contextlib import contextmanager
 
 from . import accounts, discovery_sources as sources, jobs, network
 from .album_catalog import mbid, normalize
@@ -149,15 +150,57 @@ def export(entry, state):
     return full
 
 
+@contextmanager
+def phase(name):
+    try:
+        yield
+    except Exception as exc:
+        exc.listenbrainz_phase = name
+        raise
+
+
+def diagnostic(exc):
+    # Never pass through provider bodies, token values or URLs.
+    if isinstance(exc, sources.ServiceError):
+        status = exc.status
+        advice = {
+            401: "Check the saved token.",
+            403: "Check account access and token permissions.",
+            404: "Check the username or export availability.",
+            429: "Rate limited. Wait before retrying.",
+        }.get(
+            status,
+            "Service unavailable. Retry later."
+            if 500 <= status < 600
+            else "Check service settings.",
+        )
+        return f"HTTP {status}. {advice}"
+    if isinstance(exc, network.Timeout):
+        return "Request timed out. Retry later."
+    if isinstance(exc, network.ConnectionError):
+        return "Connection failed. Check network access."
+    if isinstance(exc, BadZipFile):
+        return "Invalid export archive. Request a fresh export."
+    return {
+        "Wrong token owner": "The token is invalid or belongs to a different account.",
+        "Export owner mismatch": "The export belongs to a different account.",
+        "Export failed": "The export did not complete. Check its status in ListenBrainz.",
+        "Export too large": "The export exceeds the 512 MB limit.",
+        "Incremental window too large": "More than ten pages of listens. Run a full reimport.",
+    }.get(str(exc), "Unexpected data or processing error (" + type(exc).__name__ + ").")
+
+
 def update(entry, state):
     if entry.get("token") and (not state.get("full") or state.get("reimport")):
-        verify(entry)
+        with phase("Token verification"):
+            verify(entry)
         try:
-            state = export(entry, state)
+            with phase("Full history export"):
+                state = export(entry, state)
         except (sources.ServiceError, network.Timeout, network.ConnectionError) as exc:
             if isinstance(exc, sources.ServiceError) and not 500 <= exc.status < 600:
                 raise
-            detail = str(exc) if isinstance(exc, sources.ServiceError) else type(exc).__name__
+            detail = diagnostic(exc)
             jobs.output(
                 f"Full export deferred ({detail}). Checking recent listens. Will retry the export next sync."
             )
@@ -167,10 +210,11 @@ def update(entry, state):
     cursor = state.get("cursor", 0)
     params = {"min_ts": cursor} if cursor else {}
     for _ in range(10):
-        page = recent(entry, count=1000, **params)
-        for listen in page:
-            if int(listen["listened_at"]) > cursor:
-                add(state, listen)
+        with phase("Recent listens"):
+            page = recent(entry, count=1000, **params)
+            for listen in page:
+                if int(listen["listened_at"]) > cursor:
+                    add(state, listen)
         if len(page) < 1000 or not cursor:
             break
         # The next window ends before the oldest timestamp already consumed.
@@ -187,6 +231,7 @@ def update(entry, state):
 def sync(reimport_uid=None):
     repo = accounts.root_repository()
     users = sources.listeners()
+    failures = []
     done = waiting = deferred = failed = 0
     for uid, entry in sources.settings()["mapping"].items():
         if uid not in users or (reimport_uid and uid != reimport_uid):
@@ -232,7 +277,8 @@ def sync(reimport_uid=None):
                     state.get("deferred"),
                 )
             ):
-                repo.put(NS, uid, state)
+                with phase("Saving listens"):
+                    repo.put(NS, uid, state)
             done += 1
             if state.get("deferred"):
                 deferred += 1
@@ -240,12 +286,12 @@ def sync(reimport_uid=None):
                 waiting += 1
         except Exception as exc:
             failed += 1
-            jobs.output(
-                "ListenBrainz sync failed (" + type(exc).__name__ + "). Previous data retained."
-            )
+            detail = f"{getattr(exc, 'listenbrainz_phase', 'Listening history')} · {diagnostic(exc)} Previous data retained."
+            failures.append(detail)
+            jobs.output("ListenBrainz sync failed · " + detail)
     summary = f"ListenBrainz · {done} synced · {waiting} exports pending · {deferred} exports deferred · {failed} failed"
     if failed:
-        raise ValueError(summary)
+        raise ValueError(summary + " · " + failures[0])
     return {"summary": summary}
 
 

@@ -106,6 +106,7 @@ def remove_manual_match(request):
             mapping.pop(request.search_key)
             metadata.pop(request.search_key)
             playlist["ready_to_sync"] = True
+            playlist["manual_pending"] = True
             config.save()
     except RuntimeError as exc:
         if "Another Harmonia process is already running" in str(exc):

@@ -23,6 +23,7 @@ const link = (key: string) => `#playlist/${encodeURIComponent(key)}`;
 export default function PlaylistsView({
   playlists,
   loaded,
+  busy = false,
   enqueue,
   refresh,
   initialView,
@@ -30,6 +31,7 @@ export default function PlaylistsView({
   initialView?: string;
   playlists: Playlist[];
   loaded: boolean;
+  busy?: boolean;
   enqueue: (action: string, payload?: any) => Promise<Job>;
   refresh: () => Promise<void>;
 }) {
@@ -123,11 +125,18 @@ export default function PlaylistsView({
   const syncSelection = playlistSyncSelection(rows, selected, filters, query);
   const actionKeys = syncSelection.keys;
   const [syncing, setSyncing] = useState(false);
-  async function sync(keys: string[]) {
+  const ready = playlists.filter((p) => p.ready_to_sync && p.review_status !== 'pending').map((p) => p.key);
+  const recovered = playlists
+    .flatMap((p) => (p.recent_recoveries || []).map((t) => ({ ...t, playlist: p.name, key: p.key })))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 10);
+  async function sync(keys: string[], readyOnly = false) {
     if (syncing || !keys.length) return;
     setSyncing(true);
     try {
-      await run(() => enqueue('sync', { scope: 'selected', playlist_keys: keys }));
+      await run(() =>
+        enqueue('sync', { scope: 'selected', playlist_keys: keys, ...(readyOnly ? { ready_only: true } : {}) }),
+      );
     } finally {
       setSyncing(false);
     }
@@ -238,6 +247,37 @@ export default function PlaylistsView({
           </button>
         </div>
       </div>
+      {canManage && ready.length > 0 && (
+        <div className="actions">
+          <button disabled={!loaded || syncing || busy} onClick={() => sync(ready, true)}>
+            Sync All Ready ({ready.length})
+          </button>
+          <small className="muted">
+            Includes ready playlists outside your filters and applies their queued matches. Skips pending source
+            reviews.
+          </small>
+        </div>
+      )}
+      {recovered.length > 0 && (
+        <details className="recent-recoveries">
+          <summary>Recently recovered tracks</summary>
+          <ul>
+            {recovered.map((t, i) => (
+              <li key={i}>
+                <div>
+                  <strong>{t.title}</strong> · {t.artist}
+                  {t.album ? ' · ' + t.album : ''}
+                </div>
+                <small>
+                  <a href={link(t.key)}>{t.playlist}</a> ·{' '}
+                  {t.replacement ? 'Replaced lost match' : 'Found missing track'} ·{' '}
+                  <RelativeTime value={t.at} prefix="Recovered" />
+                </small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="toolbar list-secondary">
         <input
           aria-label="Filter playlists by name"
@@ -309,6 +349,9 @@ export default function PlaylistsView({
                 {p.health?.source_tracks ?? p.saved_matches} tracks ·{' '}
                 <RelativeTime value={p.last_synced} prefix="Synced" />
               </p>
+              {p.ready_to_sync && p.ready_reasons?.length ? (
+                <small className="muted">{p.ready_reasons.join(' · ')}</small>
+              ) : null}
             </div>
             <a
               className="small-button"

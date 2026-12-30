@@ -44,20 +44,38 @@ def execute(payload):
         playlists = {_playlist_key(p): p for p in config.config.get("playlists", [])}
         from .user_preferences import track_blocker
 
+        from .playlist_readiness import recovered
+        from .sync_recovery import choose
+
+        drafts = {(d["playlist_key"], d["search_key"]) for d in repo.load("match_drafts").values()}
         excluded = track_blocker(getattr(config, "repository", None))
         for key, playlist in playlists.items():
             pending = list(config.missing.get(key, []))
             for track in pending:
                 jobs.progress(f"Checking availability: {track.get('title', '')}")
                 search = f"{track.get('title', '')}|{track.get('artist', '')}"
-                if excluded(track) or syncer._find_ignored_track_key(key, track):
+                if (
+                    (key, search) in drafts
+                    or excluded(track)
+                    or syncer._find_ignored_track_key(key, track)
+                ):
                     continue
                 old = config.mapping.get(key, {}).get(search)
                 provenance = syncer._get_match_provenance(key, search)
                 signature = json.dumps(
                     {k: track.get(k, "") for k in ("title", "artist", "album")}, sort_keys=True
                 )
-                if old and str(old) in lookup:
+                if track.get("status") == "lost" or (old and str(old) not in lookup):
+                    if (old and provenance != "automatic") or (
+                        track.get("status") == "lost"
+                        and track.get("previous_provenance") != "automatic"
+                    ):
+                        continue
+                    previous = track.get("previous_match") or getattr(
+                        config, "match_metadata", {}
+                    ).get(key, {}).get(search, {}).get("matched_track")
+                    candidate = choose(track, previous or track, library, lookup)
+                elif old and str(old) in lookup:
                     candidate = str(old)
                 elif provenance == "manual":
                     continue
@@ -88,7 +106,7 @@ def execute(payload):
                     "plex_id": candidate,
                 }
                 affected.add(key)
-                playlist["ready_to_sync"] = True
+                recovered(playlist, track, lookup[candidate])
             # Preserve readiness from a previous scan until a successful sync clears it.
         jobs.progress("Saving availability matches")
         config.save()

@@ -10,7 +10,7 @@ import { useLidarrRequests } from './LidarrRequests';
 
 import { requestBadge } from './requestPresentation';
 
-type Props = { jobs: Job[]; page: string; admin: boolean; health: any };
+type Props = { readyCount?: number; jobs: Job[]; page: string; admin: boolean; health: any };
 const primary = ['discover', 'library', 'playlists', 'requests'];
 export const destinations = (admin: boolean) => {
   const user = getAccount();
@@ -61,7 +61,10 @@ function Destination({
       <Icon name={to === 'issues' ? 'missing' : to === 'settings/users' ? 'users' : to} />
       <span>{label(to)}</span>
       {badge > 0 && (
-        <b className="nav-count" aria-label={`${badge} ${attention ? 'requests need attention' : 'active downloads'}`}>
+        <b
+          className="nav-count"
+          aria-label={`${badge} ${to === 'playlists' ? 'playlists ready to sync' : attention ? 'requests need attention' : 'active downloads'}`}
+        >
           {badge}
         </b>
       )}
@@ -77,7 +80,7 @@ export const secondaryDestinations = (admin: boolean) => [
 function useRequestBadge() {
   return requestBadge(useLidarrRequests(), !!getAccount()?.admin);
 }
-export function DesktopNavigation({ jobs, page, admin, health }: Props) {
+export function DesktopNavigation({ readyCount, jobs, page, admin, health }: Props) {
   const badge = useRequestBadge();
   return (
     <aside className="app-sidebar">
@@ -90,7 +93,7 @@ export function DesktopNavigation({ jobs, page, admin, health }: Props) {
             key={p}
             to={p}
             page={page}
-            badge={p === 'requests' ? badge.count : 0}
+            badge={p === 'playlists' ? readyCount : p === 'requests' ? badge.count : 0}
             attention={p === 'requests' && badge.attention}
           />
         ))}
@@ -113,7 +116,7 @@ export function DesktopNavigation({ jobs, page, admin, health }: Props) {
     </aside>
   );
 }
-export function MobileNavigation({ jobs, page, admin }: Props) {
+export function MobileNavigation({ readyCount, jobs, page, admin }: Props) {
   const badge = useRequestBadge(),
     [open, setOpen] = useState(false);
   const queued = activityBadgeCount(jobs),
@@ -145,7 +148,7 @@ export function MobileNavigation({ jobs, page, admin }: Props) {
               key={p}
               to={p}
               page={page}
-              badge={p === 'requests' ? badge.count : 0}
+              badge={p === 'playlists' ? readyCount : p === 'requests' ? badge.count : 0}
               attention={p === 'requests' && badge.attention}
             />
           ))}

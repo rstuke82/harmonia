@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.132
+# Audit status — build 1.0.0.133
+
+## Build 133
+
+Checked playlist badge counts, selected sync scope, changed readiness before execution, source review exclusions, alternate editions, recording conflicts, ambiguous ties and manual LOST protection. Simulated ListenBrainz failures without exposing response bodies or credentials. Live playlists and provider accounts were not modified.
 
 ## Build 132
 

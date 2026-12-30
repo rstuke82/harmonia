@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.133 · Beta
+
+- Show the account's Ready to Sync count in desktop and mobile navigation, explain pending changes, and list recent recoveries.
+- Sync All Ready applies queued matches and checks that the selected playlists are still ready before starting. Playlists awaiting source review stay out of the batch.
+- Use saved recording and duration evidence for LOST replacements. Keep ambiguous, manual and legacy matches available for review.
+- Show the ListenBrainz failure stage and actionable diagnostics without including provider responses or credentials.
+
 ## 1.0.0.132 · Beta
 
 - Reuse unchanged artist tracks, files and rename previews on scheduled Lidarr scans. Run Now still requests a full scan.

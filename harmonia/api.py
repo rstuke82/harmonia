@@ -196,6 +196,9 @@ def _playlist_payload(config: Config, playlist: dict) -> dict:
     pending = config._pending_settings_view.get(key, {})
     playlist = {**playlist, **{k: v for k, v in pending.items() if k in ("favorite", "auto_sync")}}
     drafts = config._match_drafts_view
+    from .playlist_readiness import reasons
+
+    why = reasons(playlist, key, drafts, review, sync_state)
     from .user_preferences import track_blocker
 
     if not hasattr(config, "_excluded_tracks"):
@@ -241,9 +244,9 @@ def _playlist_payload(config: Config, playlist: dict) -> dict:
         "favorite": playlist.get("favorite", False) is True,
         "auto_sync": playlist.get("auto_sync", True) is not False,
         "last_synced": playlist.get("last_synced"),
-        "ready_to_sync": review.get("decision") in ("accept", "preserve")
-        or bool(sync_state.get("error"))
-        or _has_pending_playlist_changes(playlist, key, drafts),
+        "ready_to_sync": bool(why),
+        "ready_reasons": why,
+        "recent_recoveries": playlist.get("recent_recoveries", []),
         "settings_pending": bool(pending),
         "source_name": playlist.get("source_name", ""),
         "source_owner": playlist.get("source_owner", ""),
@@ -511,6 +514,13 @@ def health():
             config.config.get("plex", {}).get("url") and config.config.get("plex", {}).get("token")
         ),
     }
+
+
+@app.get("/api/playlists/ready")
+def ready_playlists():
+    from .playlist_readiness import ready
+
+    return ready(_config(read_only=True, namespaces=[]))
 
 
 @app.get("/api/playlists")
@@ -1713,6 +1723,10 @@ def validated_payload(action, payload):
             }
             if any(key not in registered for key in keys):
                 raise HTTPException(404, "Playlist not found")
+    if action == "sync" and payload.get("ready_only") is True:
+        if scope != "selected":
+            raise ValueError("Select the ready playlists to sync")
+        return {"scope": scope, "playlist_keys": list(dict.fromkeys(keys)), "ready_only": True}
     return {"scope": scope, **({"playlist_keys": keys} if scope == "selected" else {})}
 
 
@@ -2192,6 +2206,22 @@ def execute_job(action, payload):
             selected = [p for p in selected if _playlist_key(p) in payload.get("playlist_keys", [])]
         elif jobs.current() and jobs.current().store.get(jobs.current().id).get("schedule_id"):
             selected = eligible(config.repository, selected)
+        if payload.get("ready_only"):
+            from .playlist_readiness import ready
+
+            current = ready(config)
+            selected = [p for p in selected if _playlist_key(p) in current]
+            if not selected:
+                return {
+                    "summary": "No selected playlists are still ready to sync.",
+                    "playlists": [],
+                    "total": 0,
+                }
+            payload = {
+                **payload,
+                "scope": "selected",
+                "playlist_keys": [_playlist_key(p) for p in selected],
+            }
         keys = {_playlist_key(p) for p in selected}
         drafts = [r for r in available(job_store().repository) if r["playlist_key"] in keys]
         from .library_cache import reuse

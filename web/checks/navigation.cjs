@@ -17,6 +17,21 @@ function harness(name,e,imports,props={},component='default'){let cursor=0,value
  const d=harness('Suggestions.tsx',de,{'./api':{request:req,savedPath:api.savedPath},'./Auth':{useAccount:()=>({admin:true})}});d.render();await flush();d.render();
  de.window.dispatchEvent(new de.CustomEvent('saved-view-updated',{detail:{path:'/api/library'}}));assert.equal(calls.length,1);
  de.window.dispatchEvent(new de.CustomEvent('saved-view-updated',{detail:{path:'/api/discover/suggestions'}}));assert.equal(calls.length,2);d.unmount();
+ // Playlist badge is independent of download counts, and disappears at zero.
+ const pe=env(),props={page:'discover',admin:true,jobs:[],health:{},readyCount:2};
+ const navReady=harness('AppNavigation.tsx',pe,{'./Auth':{getAccount:()=>({admin:true})},'./LidarrRequests':{useLidarrRequests:()=>[]},'./requestPresentation':{requestBadge:()=>({count:0})}},props,'DesktopNavigation');
+ navReady.render();
+ const destination=()=>navReady.find(n=>n.props?.to==='playlists');
+ assert.equal(destination().props.badge,2);
+ assert.equal(destination().type(destination().props).props.children[2].props.children,2);
+ navReady.render({...props,readyCount:0});
+ assert.equal(destination().type(destination().props).props.children[2],false);
+ const queued=[],view=harness('PlaylistsView.tsx',pe,{'./Auth':{getAccount:()=>({admin:true})},'./playlistFilters':moduleFrom('playlistFilters.ts',pe),'./Controls':{filterMatches:()=>true}},
+ {playlists:[{key:'a',name:'A',ready_to_sync:true},{key:'b',name:'B'},{key:'c',name:'C',ready_to_sync:true,review_status:'pending'}],loaded:true,enqueue:async(a,p)=>queued.push([a,p]),refresh:async()=>{}});
+ view.render();
+ view.find(n=>n.type==='button'&&n.props.children[0]==='Sync All Ready (').props.onClick();
+ await flush();
+ assert.equal(JSON.stringify(queued),JSON.stringify([['sync',{scope:'selected',playlist_keys:['a'],ready_only:true}]]));
  // H10: an earlier artist read cannot overwrite the selected artist.
  const le=env(),lcalls=[];le.location.hash='#library/artist/a';const l=harness('Library.tsx',le,{'./api':{request:path=>{const d=deferred();lcalls.push({path,...d});return d.promise},readGeneration:()=>0,savedPath:api.savedPath},'./Auth':{useAccount:()=>({id:'owner',admin:true}),getAccount:()=>({id:'owner',admin:true})},'./Navigation':{albumOrigin:()=>null,albumReturnLabel:label=>label},'./Controls':{filterMatches:()=>true}}, {initialArtistId:'a'});l.render();le.location.hash='#library/artist/b';l.render({initialArtistId:'b'});const details=id=>({artist:{id,name:id},rows:[],errors:[]});lcalls.find(c=>c.path.endsWith('/b')).resolve(details('b'));await flush();lcalls.find(c=>c.path.endsWith('/a')).resolve(details('a'));await flush();l.render({initialArtistId:'b'});assert.equal(l.find(n=>n.type==='h1').props.children,'b');l.unmount();
  // H12: navigation capabilities and read-only member album actions.
