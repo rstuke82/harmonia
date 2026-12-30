@@ -905,6 +905,16 @@ class Manager:
                             for user, store, pending in planned:
                                 account = str(store.repository.directory)
                                 action = pending["action"]
+                                if action == "recheck_missing":
+                                    due = pending["payload"].get("recheck_after", 0)
+                                    if due > datetime.now(timezone.utc).timestamp():
+                                        when = datetime.fromtimestamp(due, timezone.utc)
+                                        message = (
+                                            f"Combining library changes until {when:%H:%M UTC}"
+                                        )
+                                        if pending["progress"] != message:
+                                            store.update(pending["id"], progress=message)
+                                        continue
                                 if action == "lidarr_webhook":
                                     from .api_v1 import catalog_batch_wait_seconds
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.134 · Beta
+
+- Combine automatic missing-track rechecks per account. Space routine runs three hours apart and group confirmed imports over five minutes. Manual rechecks bypass these waits.
+- Flag AAC below 230.4 kbps and MP3 below 313.6 kbps. Run Scan Files to refresh existing findings.
+
 ## 1.0.0.133 · Beta
 
 - Show the account's Ready to Sync count in desktop and mobile navigation, explain pending changes, and list recent recoveries.

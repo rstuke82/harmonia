@@ -8,6 +8,8 @@ Bring your playlists into your own music library. Harmonia matches source tracks
 
 ## Playlist recovery
 
+Harmonia groups automatic missing-track rechecks per account. Routine scan changes wait five minutes and at least three hours from the previous automatic start. A confirmed import can shorten the wait to five minutes. Manual rechecks bypass both delays.
+
 When library scans find a safe replacement for a missing automatic match, Harmonia marks the playlist ready. Playlists shows the reason and the ten most recent recoveries across playlists, starting with Build 133. Review ambiguous or previously manual selections yourself. Library checks do not write to Plex.
 
 Sync All Ready includes ready playlists outside the current filters, including manual-only playlists, and applies their queued match edits. It skips playlists still awaiting source review. Individual sync controls and existing schedules remain available.
@@ -192,7 +194,7 @@ Use the album menu to dismiss a recommendation or artist. Restore exclusions in 
 
 In **Settings → Shared Playlist Sources**, search by name or URL, filter by provider or name type and use the three-dot menu to edit, copy, reset or unpublish a source. Personal overrides remain in place when a shared name changes. Unpublishing keeps existing Plex copies.
 
-Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 250.88 kbps for any audio format (256 kbps with 2% tolerance). Silence placeholders are excluded from bitrate upgrades. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
+Run **Issues → Scan Files** to refresh findings. Upgrade candidates require a known positive bitrate below 230.4 kbps for AAC (256 minus 10%), 313.6 kbps for MP3 (320 minus 2%) or 250.88 kbps for other formats (256 minus 2%). Exact cutoffs pass. Silence placeholders are excluded from bitrate upgrades. The 24-bit FLAC check is independent. Alternate-copy checks compare version labels in tags, filenames and folders, including re-recordings. Silence placeholders are excluded from duplicate checks. **Verify Duplicates** still checks matching file contents and hard links for other tracks.
 
 **Refresh Recommendations** on Discover runs the administrator’s existing Refresh Discover job. Recommended for you rotates daily when refreshed and shows at most two albums per artist. It considers up to 30 artists from the selected recommendation source, subject to the shared lookup budget, and shows distinct artists first.
 

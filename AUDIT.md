@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.133
+# Audit status — build 1.0.0.134
+
+## Build 134
+
+Checked bitrate boundaries, AAC and ALAC distinction, retained findings, automatic recheck grouping, manual job separation and follow-up timing with local fixtures. Live job frequency remains unverified.
 
 ## Build 133
 

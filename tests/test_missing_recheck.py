@@ -181,6 +181,38 @@ class RecheckTests(unittest.TestCase):
         with self.repo.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM jobs").fetchone()[0], 2)
 
+    def test_automatic_batch_preserves_import_and_manual_work(self):
+        store = Store(self.repo)
+        manual = store.enqueue("recheck_missing", {"all": True})
+        retry.queue_automatic(self.repo, "one", "Plex scan")
+        auto = next(j for j in store._rows("SELECT * FROM jobs") if j["id"] != manual)
+        due = auto["payload"]["recheck_after"]
+        self.assertAlmostEqual(due, time.time() + 300, delta=3)
+        retry.queue_automatic(self.repo, "two", "Lidarr import")
+        retry.queue_automatic(self.repo, "three", "Lidarr scan")
+        self.assertEqual(
+            store.get(auto["id"])["payload"],
+            {"scan": "three", "trigger_label": "Lidarr import", "recheck_after": due},
+        )
+        self.assertEqual(store.get(manual)["payload"], {"all": True})
+        self.assertEqual(len(store._rows("SELECT * FROM jobs")), 2)
+
+    def test_running_scan_gets_one_followup_and_import_shortens_wait(self):
+        store = Store(self.repo)
+        retry.queue_automatic(self.repo, "one", "Plex scan")
+        active = store.claim()
+        retry.queue_automatic(self.repo, "one", "Lidarr scan")
+        self.assertEqual(store._rows("SELECT * FROM jobs WHERE status='queued'"), [])
+        retry.queue_automatic(self.repo, "two", "Plex scan")
+        (queued,) = store._rows("SELECT * FROM jobs WHERE status='queued'")
+        self.assertAlmostEqual(queued["payload"]["recheck_after"], time.time() + 10800, delta=3)
+        retry.queue_automatic(self.repo, "two", "Lidarr import")
+        self.assertAlmostEqual(
+            store.get(queued["id"])["payload"]["recheck_after"], time.time() + 300, delta=3
+        )
+        self.assertEqual(store.get(active["id"])["payload"]["scan"], "one")
+        self.assertEqual(len(store._rows("SELECT * FROM jobs")), 2)
+
     def test_request_requires_explicit_scope(self):
         with patch("harmonia.api.job_store", return_value=Store(self.repo)):
             with self.assertRaises(HTTPException):

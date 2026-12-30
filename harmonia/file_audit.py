@@ -32,8 +32,14 @@ def upgrade_reason(tags, path=""):
         bitrate = int(tags.get("bitrate") or 0)
     except (ValueError, TypeError, OverflowError):
         return ""
-    if 0 < bitrate < 250880:
-        return f"{codec or 'Audio'} bitrate is {bitrate / 1000:g} kbps, below 250.88 kbps (256 kbps with 2% tolerance)."
+    codec = codec.strip() or Path(path).suffix.lstrip(".").upper()
+    target, tolerance = {"AAC": (256, 10), "MP3": (320, 2)}.get(codec, (256, 2))
+    cutoff = target * 10 * (100 - tolerance)
+    if 0 < bitrate < cutoff:
+        return (
+            f"{codec or 'Audio'} bitrate is {bitrate / 1000:g} kbps, below {cutoff / 1000:g} kbps "
+            f"({target} kbps with {tolerance}% tolerance)."
+        )
     return ""
 
 

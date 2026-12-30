@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import jobs
 from .matching import Matcher
@@ -87,10 +87,52 @@ def queue_scan(repo, scan, imported=False, trigger="Plex scan"):
         digest.update(json.dumps([row.get(f) for f in fields], sort_keys=True).encode())
     fingerprint = digest.hexdigest()
     if imported or repo.load_one("missing_scan", "completed", None) != fingerprint:
-        jobs.Store(repo).enqueue(
-            "recheck_missing",
-            {"scan": fingerprint, "trigger_label": "Lidarr import" if imported else trigger},
-        )
+        queue_automatic(repo, fingerprint, "Lidarr import" if imported else trigger)
+
+
+def queue_automatic(repo, fingerprint, trigger):
+    """Merge queued scans atomically without changing a running or manual job."""
+    with repo.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        pending = None
+        running_scan = None
+        last_start = 0
+        for job_id, encoded, status, started in db.execute(
+            """SELECT id,payload,status,started_at FROM jobs
+               WHERE action='recheck_missing' AND cancel_requested=0
+               AND (status IN ('queued','running') OR
+                    (status='completed' AND started_at >= ?))""",
+            ((datetime.now(timezone.utc) - timedelta(hours=3)).isoformat(),),
+        ):
+            payload = json.loads(encoded)
+            if not payload.get("scan"):
+                continue
+            if status == "queued":
+                pending = (job_id, payload)
+            elif started:
+                if status == "running":
+                    running_scan = payload["scan"]
+                last_start = max(last_start, datetime.fromisoformat(started).timestamp())
+        if not pending and running_scan == fingerprint and trigger != "Lidarr import":
+            return
+        now = datetime.now(timezone.utc).timestamp()
+        # Fixed window from the first event. Later scans cannot postpone a pending import.
+        due = now + 300
+        if trigger != "Lidarr import":
+            due = max(due, last_start + 3 * 3600)
+        if pending:
+            job_id, previous = pending
+            if previous["trigger_label"] == "Lidarr import":
+                trigger = "Lidarr import"
+            due = min(due, previous.get("recheck_after", now))
+        payload = {"scan": fingerprint, "trigger_label": trigger, "recheck_after": due}
+        if pending:
+            db.execute(
+                "UPDATE jobs SET payload=? WHERE id=?",
+                (json.dumps(payload, sort_keys=True), job_id),
+            )
+        else:
+            jobs.Store(repo).enqueue("recheck_missing", payload, db=db)
 
 
 def signature(t):
