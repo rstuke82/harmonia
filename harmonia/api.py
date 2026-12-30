@@ -2127,7 +2127,7 @@ def execute_job(action, payload):
     if action == "listenbrainz_sync":
         from . import listenbrainz
 
-        return listenbrainz.sync()
+        return listenbrainz.sync(payload.get("reimport_uid"))
     if action == "discovery_refresh":
         from .discovery_feed import refresh
 

@@ -5,16 +5,44 @@ import { useAccount } from './Auth';
 import AlbumCover, { CoverStatus } from './AlbumCover';
 import { ActionMenu } from './Controls';
 import ErrorNotice from './ErrorNotice';
-import ActionFeedback from './ActionFeedback';
+import ActionFeedback, { recordAction } from './ActionFeedback';
 
 const listened = 'Albums listened to but not in your library';
 const path = '/api/discover/suggestions';
-export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any) => void; onLink: (a: any) => void }) {
+export default function Suggestions({
+  onRequest,
+  onLink,
+}: {
+  onRequest: (a: any) => void;
+  onLink: (a: any, submit: (target: any) => void) => void;
+}) {
   const user = useAccount(),
     [data, setData] = useState<any>(null),
     [error, fail] = useState(''),
     [limits, setLimits] = useState<Record<string, number>>({}),
-    [notice, say] = useState('');
+    [notice, say] = useState(''),
+    [hidden, setHidden] = useState<Record<string, boolean>>({}),
+    [minimum, setMinimum] = useState(1);
+  const identity = (a: any) => a.history_key || JSON.stringify([a.artist, a.album]);
+  function dismiss(a: any, value: boolean) {
+    setHidden((old) => ({ ...old, [identity(a)]: value }));
+  }
+  function link(a: any) {
+    onLink(a, async (target) => {
+      dismiss(a, true);
+      try {
+        await request('/api/discover/album-link', {
+          method: 'PUT',
+          body: JSON.stringify({ artist: a.artist, album: a.album, album_id: target.library_album_id }),
+        });
+        recordAction({ artist: a.artist, album: a.album }, { message: 'Linked to library.' });
+        say(a.album + ' linked to library.');
+      } catch (e: any) {
+        dismiss(a, false);
+        fail(e.message);
+      }
+    });
+  }
   useEffect(() => {
     let active = true,
       seq = 0;
@@ -46,6 +74,7 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
     };
   }, [user?.id]);
   async function hide(a: any, artist = false) {
+    if (!artist) dismiss(a, true);
     try {
       await request('/api/discover/blocked-' + (artist ? 'artists' : 'albums'), {
         method: 'POST',
@@ -58,6 +87,7 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
       setData((d: any) => ({ ...d, rows: d.rows.filter((r: any) => (artist ? r.artist !== a.artist : r !== a)) }));
       say('Hidden from Discover. Manage exclusions in Blocklist.');
     } catch (e: any) {
+      if (!artist) dismiss(a, false);
       fail(e.message);
     }
   }
@@ -98,18 +128,43 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
         </details>
       )}
       {[listened, 'Recommended for you', 'New releases', 'Explore new artists', 'Trending now'].map((section) => {
-        const rows = data?.rows.filter((a: any) => a.section === section) || [],
+        const rows =
+            data?.rows.filter(
+              (a: any) => a.section === section && !hidden[identity(a)] && (section !== listened || a.plays >= minimum),
+            ) || [],
           limit = limits[section] || 6;
         return rows.length || (section === listened && data && (data.listening || user?.admin)) ? (
           <section key={section}>
             <div className="panel-head">
               <h2>{section}</h2>
+              {section === listened && data.listening && (
+                <>
+                  <label>
+                    Minimum plays{' '}
+                    <select value={minimum} onChange={(e) => setMinimum(Number(e.target.value))}>
+                      {[1, 2, 3, 5, 10, 25, 50].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <RefreshRecommendations history />
+                </>
+              )}
               {rows.length > 6 && (
                 <button onClick={() => setLimits({ ...limits, [section]: limit >= rows.length ? 6 : limit + 6 })}>
                   {limit >= rows.length ? 'Show fewer' : 'Show more'}
                 </button>
               )}
             </div>
+            {section === listened && data.listening?.total_tracks != null && (
+              <p className="muted">
+                {data.listening.plays.toLocaleString()} plays · {data.listening.total_tracks} tracks ·{' '}
+                {data.listening.matched} matched · {data.listening.missing} missing · {data.listening.ignored} ignored ·{' '}
+                {data.listening.unidentified} without album · {data.listening.other} other · {rows.length} albums shown
+              </p>
+            )}
             {section === listened && (
               <p className="muted">
                 {!data.listening ? (
@@ -126,7 +181,9 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                   new Date(data.listening.updated * 1000).toLocaleString() +
                   (rows.length
                     ? ' · Most played first'
-                    : ' · No missing albums found. Check that library scans are current.')
+                    : minimum > 1
+                      ? ' · No albums meet this minimum.'
+                      : ' · No missing albums found. Check that library scans are current.')
                 )}
               </p>
             )}
@@ -142,10 +199,19 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                     {section === 'New releases' && a.released && <time dateTime={a.released}>{a.released}</time>}
                     {section === listened ? (
                       <>
-                        <strong>
-                          {a.plays} {a.plays === 1 ? 'play' : 'plays'} · {a.missing_tracks} missing{' '}
-                          {a.missing_tracks === 1 ? 'track' : 'tracks'}
-                        </strong>
+                        <details>
+                          <summary>
+                            <strong>
+                              {a.plays} {a.plays === 1 ? 'play' : 'plays'} · {a.missing_tracks} missing{' '}
+                              {a.missing_tracks === 1 ? 'track' : 'tracks'}
+                            </strong>
+                          </summary>
+                          <ul>
+                            {a.tracks?.map((t: string, i: number) => (
+                              <li key={i}>{t}</li>
+                            ))}
+                          </ul>
+                        </details>
                         <small className="muted">
                           First listened {new Date(a.first * 1000).toLocaleDateString()}
                           <br />
@@ -160,7 +226,7 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                     </small>
                   </div>
                   <div className={section === listened ? 'actions listening-actions' : 'actions'}>
-                    {section === listened && user?.admin && <button onClick={() => onLink(a)}>Link to Library</button>}
+                    {section === listened && user?.admin && <button onClick={() => link(a)}>Link to Library</button>}
                     {a.requestable ? (
                       <button
                         disabled={user?.lidarr_enabled === false || (!user?.can_request && !user?.admin)}
@@ -179,7 +245,7 @@ export default function Suggestions({ onRequest, onLink }: { onRequest: (a: any)
                       <ActionMenu label={'Actions for ' + a.album}>
                         <button onClick={() => hide(a)}>Not interested</button>
                         <button onClick={() => hide(a, true)}>Don’t recommend this artist</button>
-                        {user?.admin && <button onClick={() => onLink(a)}>Already owned · Link to Library</button>}
+                        {user?.admin && <button onClick={() => link(a)}>Already owned · Link to Library</button>}
                       </ActionMenu>
                     )}
                   </div>

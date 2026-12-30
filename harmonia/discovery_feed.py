@@ -382,7 +382,11 @@ def suggestions():
     if feed.get("revision") != cfg["revision"]:
         feed = {"rows": []}
     entry = cfg["mapping"].get(uid)
-    listened, stats = lb.discover(lb.cached(repo, uid, entry))
+    rules = Rules()
+    state = lb.cached(repo, uid, entry)
+    from .history_matching import library_matcher
+
+    listened, stats = lb.discover(state, library_matcher() if state.get("tracks") else None, rules)
     pending = repo.load("pending_requests")
     from .lidarr import config
     from .lidarr_requests import server_id
@@ -404,16 +408,23 @@ def suggestions():
         for a in pending.values()
     }
     rows = []
-    rules = Rules()
     eligible = [
         r
         for r in listened + feed["rows"]
         if rules.allows(r, strict=r.get("section") == "Recommended for you")
     ]
     for row in availability(eligible):
-        if history_present(row) or not rules.allows(row):
+        history = row.get("section") == lb.SECTION
+        partial = (
+            history
+            and row["availability"] == "Partially Available"
+            and not row.get("manual_album_link")
+        )
+        if (history_present(row) and not partial) or not rules.allows(row):
             continue
-        if row.get("section") == lb.SECTION and row["availability"] != "Not Available":
+        if history and (
+            row.get("manual_album_link") or (not partial and row["availability"] != "Not Available")
+        ):
             continue
         key = row.get("mbid") or row.get("lidarr_album_id")
         if (
@@ -429,17 +440,23 @@ def suggestions():
         row["requestable"] = row["availability"].lower() == "not available"
         if row.get("section") == lb.SECTION:
             if (
-                not row["requestable"]
-                or row.get("lidarr_album_id")
+                row.get("status") == "approval"
+                or (not partial and (not row["requestable"] or row.get("lidarr_album_id")))
                 or key in active
                 or (normalize(row["artist"]), normalize(row["album"])) in active_names
             ):
                 continue
-            row["missing_tracks"] = len(row.pop("tracks"))
+            row["missing_tracks"] = len(row["tracks"])
+            stats["missing"] += row["missing_tracks"]
         rows.append(row)
     rows = arrange(rows)
     covers(rows, repo)
     if entry:
+        stats["other"] = max(
+            0,
+            stats["total_tracks"]
+            - sum(stats[k] for k in ("matched", "missing", "ignored", "unidentified")),
+        )
         feed["listening"] = stats
     return {k: v for k, v in {**feed, "rows": rows}.items() if k not in ("stats", "plays")}
 
@@ -448,7 +465,7 @@ def register(app):
     sources.register(app)
 
     @saved(
-        "album suggestions v128",
+        "album suggestions v131",
         DISCOVER
         | {
             "local_artist_enrichment",
@@ -459,12 +476,12 @@ def register(app):
             "pending_requests",
         },
     )
-    def prepared(mapping_revision):
+    def prepared(mapping_revision, refresh=False):
         if mapping_revision != sources.settings().get("revision", ""):
             return {"rows": []}
         return suggestions()
 
     @app.get("/api/discover/suggestions")
-    def feed():
+    def feed(refresh: bool = False):
         # A changed history mapping must never serve the prior listener's saved page.
-        return prepared(sources.settings().get("revision", ""))
+        return prepared(sources.settings().get("revision", ""), refresh=refresh)

@@ -164,9 +164,13 @@ Issues provides diagnostic findings for review. An association problem, partial 
 
 1. In **Settings → Services → ListenBrainz**, enter a separate ListenBrainz username for each listener. Keep the country setting for Apple Music charts.
 2. A username starts with the latest 1,000 listens. For full history and related artists, add the listener’s own token with their permission. Test the connection and save. Harmonia stores tokens in its server database. Protect backups accordingly.
-3. Run **Sync ListenBrainz** in **Jobs & Cache** or wait for the default 30-minute schedule. A full export may take multiple runs. Later syncs import plays newer than the last timestamp. Older backdated plays and deletions are not reconciled by incremental sync.
+3. Run **Sync ListenBrainz** in **Jobs & Cache** or wait for the default 30-minute schedule. A full export may take multiple runs. Later syncs import plays newer than the last timestamp. For backdated plays, use **Reimport my full history** in ListenBrainz settings with your saved token. Existing totals remain available until the replacement export is ready.
 4. Open **Discover → Albums listened to but not in your library**. Keep both library scans current. Request Album opens the existing review flow. Restore ignored albums in Blocklist.
 5. Run **Refresh Discover** for personalized recommendations or wait for the 12-hour refresh. Artist names may be sent to MusicBrainz and ListenBrainz Radio. Harmonia reads listening activity only from ListenBrainz and never submits plays.
+
+Expand a play count to inspect missing tracks, or filter by minimum plays. **Recheck Listening History** compares saved plays to cached Plex and Lidarr tracks without contacting external services. Recording IDs and exact artist/title matches can identify tracks on other editions. Partial albums with missing tracks remain visible for review. Other tracks include already requested or linked albums and uncertain availability. After library scans, reopening Discover refreshes the comparison.
+
+Each sync can look up to four unresolved recordings per listener on a configured MusicBrainz mirror with recording search. Album identification requires an unambiguous result. Public MusicBrainz fallback is disabled for these searches.
 
 **Recommended for you** requires evidence of an official album. Singles, EPs, compilations, session releases and unverified suggestions are skipped. Discover excludes Various Artists and respects each listener’s Blocklist. With iTunes enrichment enabled, artwork lookups can send artist names to Apple. After updating, run **Scan Lidarr Library** for release dates and **Refresh Discover** in Jobs & Cache to rebuild suggestions.
 

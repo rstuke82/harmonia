@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { activeJob, api } from './api';
+import { activeJob, api, request } from './api';
 
-export default function RefreshRecommendations() {
+export default function RefreshRecommendations({ history = false }: { history?: boolean } = {}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const generation = useRef(0);
@@ -16,6 +16,13 @@ export default function RefreshRecommendations() {
     setBusy(true);
     setMessage('Checking refresh status…');
     try {
+      if (history) {
+        const result = await request<any>('/api/discover/suggestions?refresh=true');
+        if (id !== generation.current) return;
+        setMessage(result.listening ? 'History recheck requested.' : 'No history connected.');
+        window.dispatchEvent(new CustomEvent('saved-data-changed', { detail: { path: '/api/discover/suggestions' } }));
+        return;
+      }
       const task = (await api.tasks()).tasks.find((t: any) => t.action === 'discovery_refresh');
       if (id !== generation.current) return;
       if (!task?.configured) throw new Error('Check Refresh Discover in Jobs & Cache.');
@@ -39,7 +46,7 @@ export default function RefreshRecommendations() {
   return (
     <div>
       <button disabled={busy} onClick={refresh}>
-        {busy ? 'Refreshing…' : 'Refresh Recommendations'}
+        {busy ? 'Refreshing…' : history ? 'Recheck Listening History' : 'Refresh Recommendations'}
       </button>
       {message && (
         <p role="status" className="muted">

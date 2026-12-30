@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0.131 · Beta
+
+- Hide ignored or linked cards immediately, restore them on save errors and keep the current Discover view.
+- Compare listens across albums using cached tracks. Expand missing titles, filter by play count, review match totals and recheck history in Discover.
+- Add mirror-only metadata and artwork identification plus a manual full reimport for backdated plays.
+
 ## 1.0.0.130 · Beta
 
 - Show Link to Library directly on listening history cards for admins. Keep Request Album and Ignore album visible and omit artist exclusions on these cards.

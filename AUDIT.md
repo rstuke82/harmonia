@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.130
+# Audit status — build 1.0.0.131
+
+## Build 131
+
+Simulated pending saves, stale results and rollback. Checked cross-album identity, conflicting recording IDs and pending reimports. Live exports and mirror metadata depend on deployment configuration.
 
 ## Build 130
 

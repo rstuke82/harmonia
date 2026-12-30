@@ -262,20 +262,23 @@ export function UserAlbumRequest({ track, onClose }: { track: any; onClose: () =
 export default function Discover({ initialQuery = '' }: { initialQuery?: string }) {
   const user = useAccount(),
     [selected, setSelected] = useState<any>(null),
-    [linking, setLinking] = useState<any>(null),
-    [revision, bump] = useState(0);
+    [linking, setLinking] = useState<any>(null);
   if (initialQuery) return <SearchPage initialQuery={initialQuery} />;
   return (
     <>
-      <Suggestions key={String(user?.id) + ':' + revision} onRequest={setSelected} onLink={setLinking} />
+      <Suggestions
+        key={String(user?.id)}
+        onRequest={setSelected}
+        onLink={(row, submit) => setLinking({ row, submit })}
+      />
       <DiscoverShelves />
       {linking && (
         <LibraryLink
-          row={linking}
+          row={linking.row}
           close={() => setLinking(null)}
-          saved={() => {
+          submit={(target) => {
             setLinking(null);
-            bump((v) => v + 1);
+            linking.submit(target);
           }}
         />
       )}
@@ -300,7 +303,7 @@ function CandidateArtwork({ src, label }: { src?: string; label: string }) {
   );
 }
 
-function LibraryLink({ row, close, saved }: { row: any; close: () => void; saved: () => void }) {
+function LibraryLink({ row, close, submit }: { row: any; close: () => void; submit: (target: any) => void }) {
   const [rows, setRows] = useState<any[]>([]),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(''),
@@ -313,7 +316,7 @@ function LibraryLink({ row, close, saved }: { row: any; close: () => void; saved
         body: JSON.stringify({
           artist: row.artist,
           album: row.album,
-          tracks: row.tracks || [],
+          tracks: (row.tracks || []).slice(0, 200),
         }),
       });
       setRows(result);
@@ -326,24 +329,7 @@ function LibraryLink({ row, close, saved }: { row: any; close: () => void; saved
   useEffect(() => {
     void load();
   }, []);
-  async function choose(target: any) {
-    setBusy(true);
-    try {
-      await request('/api/discover/album-link', {
-        method: 'PUT',
-        body: JSON.stringify({
-          artist: row.artist,
-          album: row.album,
-          album_id: target.library_album_id,
-        }),
-      });
-      recordAction({ artist: row.artist, album: row.album }, { message: 'Linked to library.' });
-      await saved();
-    } catch (e: any) {
-      setError(e.message);
-      setBusy(false);
-    }
-  }
+  const choose = submit;
   const visible = rows.filter((r) => `${r.artist} ${r.title}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <Modal onClose={() => !busy && close()} busy={busy}>

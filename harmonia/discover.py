@@ -507,6 +507,7 @@ def availability(rows, apply_preferences=True, deduplicate=True):
                 "history_key": row.get("history_key")
                 or album_association_key(row["artist"], row["album"]),
                 "plex_url": plex_url,
+                "manual_album_link": bool(saved_link and (tracks or album)),
                 "plex_present": bool(tracks),
                 "lidarr_url": lidarr_url,
                 "availability": status,

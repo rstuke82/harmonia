@@ -147,6 +147,19 @@ def register(app):
                 ) from None
         return cfg
 
+    @app.post("/api/settings/listenbrainz/reimport")
+    def reimport():
+        from .jobs import Store
+
+        uid = str(accounts.actor()["id"])
+        if not settings()["mapping"].get(uid, {}).get("token"):
+            raise HTTPException(422, "Save your own ListenBrainz token for a full import.")
+        return {
+            "job_id": Store(accounts.root_repository()).enqueue(
+                "listenbrainz_sync", {"reimport_uid": uid}
+            )
+        }
+
     @app.post("/api/settings/listenbrainz/test")
     def test(body: Settings):
         return {"verified": len(checked(body)["mapping"])}

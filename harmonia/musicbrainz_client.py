@@ -208,3 +208,18 @@ def get(repo, entity, params=None, timeout=(5, 20)):
         _log(repo, "MusicBrainz mirror search returned no results -> public fallback", "WARNING")
         return _public_fallback(repo, entity, params, timeout, "mirror_empty")
     return _public_fallback(repo, entity, params, timeout, "mirror_failed")
+
+
+def mirror_recordings(base, query):
+    """Background identification never forwards history searches to public search."""
+    response = network.get(
+        base + "/ws/2/recording",
+        params={"fmt": "json", "query": query, "limit": 25},
+        headers={"User-Agent": USER_AGENT},
+        timeout=(3, 10),
+        allow_redirects=False,
+        _service="MusicBrainz",
+        _log_body=False,
+    )
+    response.raise_for_status()
+    return response.json()

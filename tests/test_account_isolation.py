@@ -57,7 +57,7 @@ class MultiUser(unittest.TestCase):
 
     def test_discovery_settings_admin_and_write_only_credentials(self):
         path = "/api/settings/listenbrainz"
-        for method, suffix in (("GET", ""), ("PUT", ""), ("POST", "/test")):
+        for method, suffix in (("GET", ""), ("PUT", ""), ("POST", "/test"), ("POST", "/reimport")):
             status, _ = asyncio.run(self.http(path + suffix, method, user=self.a))
             self.assertEqual(status, 403)
         body = {"mapping": {"1": {"username": "Owner", "token": "LISTEN_SECRET"}}}

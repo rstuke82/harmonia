@@ -17,6 +17,19 @@ export default function ListenBrainz() {
     fail('');
     set({ ...value, [key]: v });
   }
+  async function reimport() {
+    setBusy(true);
+    fail('');
+    say('');
+    try {
+      await request(path + '/reimport', { method: 'POST' });
+      say('Full history reimport queued. Check Sync ListenBrainz in Jobs for progress.');
+    } catch (e: any) {
+      fail(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function run(test: boolean) {
     setBusy(true);
     fail('');
@@ -118,8 +131,15 @@ export default function ListenBrainz() {
               Sync ListenBrainz runs every 30 minutes by default. Refresh Discover updates recommendations separately.
               Artist names may be sent to music catalogs. Harmonia never submits plays.
             </p>
+            <p className="muted">
+              For older, backdated plays, save your own token first. Reimport replaces your listening totals from a
+              fresh export once it is ready.
+            </p>
             <div className="actions">
               <button className="primary">{busy ? 'Working…' : 'Save changes'}</button>
+              <button type="button" onClick={reimport}>
+                Reimport my full history
+              </button>
               <a href="#settings/tasks">Jobs &amp; Cache →</a>
             </div>
           </fieldset>

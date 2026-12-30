@@ -1,7 +1,7 @@
 // Exercise the components with deterministic hook state and rendered action handlers.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const ts=require('../web/node_modules/typescript');
-function component(name, props, initial) {
+function component(name, props, initial, modules={}) {
   const jsx=(type,props)=>({type,props});
   let i=0;
   const deps={
@@ -12,7 +12,7 @@ function component(name, props, initial) {
     }},
     'react/jsx-runtime':{jsx,jsxs:jsx},'./Auth':{useAccount:()=>({admin:true})}
   };
-  const env={exports:{},require:k=>deps[k]||{}};
+  const env={exports:{},require:k=>modules[k]||deps[k]||{}};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('web/src/'+name+'.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,env);
   function walk(n){return Array.isArray(n)?n.flatMap(walk):n&&typeof n==='object'?[n,...walk(n.props?.children)]:[n]}
   return ()=>{i=0;return walk(env.exports.default(props))};
@@ -51,3 +51,25 @@ const state=[{accounts:[{id:'1'}],mapping:{'1':{username:'Old',token:'secret'}}}
 const settings=component('ListenBrainz',{},state);
 settings().find(n=>n?.props?.value==='Old').props.onChange({target:{value:'New'}});
 assert.equal(state[0].mapping['1'].token,'');
+
+async function historyActions(){
+  let rejectSave, submit;
+  const model=[data];
+  const render=component('Suggestions',{onLink:(_,save)=>submit=save},model,{
+    './api':{request:()=>new Promise((_,reject)=>{rejectSave=reject})}
+  });
+  for(const action of ['Ignore album','Link to Library']){
+    assert.ok(render().includes('Lost'));
+    const request=render().find(n=>n?.props?.children===action).props.onClick();
+    const pending=submit?submit({library_album_id:'target'}):request;
+    assert.ok(!render().includes('Lost'));
+    model[0]={...data,rows:data.rows.map(r=>({...r}))};
+    assert.ok(!render().includes('Lost'));
+    rejectSave(new Error('Save failed'));
+    await pending;
+    assert.ok(render().includes('Lost'));
+  }
+  render().find(n=>n?.type==='select').props.onChange({target:{value:'5'}});
+  assert.ok(!render().includes('Lost'));
+}
+historyActions().catch(e=>{console.error(e);process.exitCode=1});

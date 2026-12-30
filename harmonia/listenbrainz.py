@@ -64,6 +64,9 @@ def add(state, listen):
     track["last"] = max(track["last"], stamp)
     mapping = meta.get("mbid_mapping") or {}
     info = meta.get("additional_info") or {}
+    recording = mbid(mapping.get("recording_mbid") or info.get("recording_mbid"))
+    if recording:
+        track["recording"] = recording
     group = mbid(mapping.get("release_group_mbid") or info.get("release_group_mbid"))
     release = mbid(mapping.get("release_mbid") or info.get("release_mbid"))
     if group:
@@ -112,7 +115,8 @@ def export(entry, state):
                     or (
                         j["status"] == "completed"
                         and (played_at(j.get("available_until")) or 0) > time.time()
-                        and (played_at(j.get("created")) or 0) > time.time() - 86400
+                        and (played_at(j.get("created")) or 0)
+                        > state.get("reimport", time.time() - 86400)
                     )
                 )
             ),
@@ -146,7 +150,7 @@ def export(entry, state):
 
 
 def update(entry, state):
-    if entry.get("token") and not state.get("full"):
+    if entry.get("token") and (not state.get("full") or state.get("reimport")):
         verify(entry)
         try:
             state = export(entry, state)
@@ -180,12 +184,12 @@ def update(entry, state):
     return state
 
 
-def sync():
+def sync(reimport_uid=None):
     repo = accounts.root_repository()
     users = sources.listeners()
     done = waiting = deferred = failed = 0
     for uid, entry in sources.settings()["mapping"].items():
-        if uid not in users:
+        if uid not in users or (reimport_uid and uid != reimport_uid):
             continue
         try:
             state = cached(repo, uid, entry)
@@ -200,16 +204,33 @@ def sync():
                 else None
             )
             if not entry.get("token"):
+                state.pop("reimport", None)
                 state.pop("export_id", None)
                 state.pop("deferred", None)
+            elif reimport_uid and not state.get("export_id"):
+                state["reimport"] = time.time()
             state = update(entry, state)
+            from .history_matching import enrich
+
+            enriched = False
+            try:
+                with accounts.as_user(accounts.users()[uid]):
+                    enriched = enrich(repo, state)
+            except Exception:
+                jobs.output("Optional album identification unavailable. Keeping imported plays.")
+
             if sources.settings()["mapping"].get(uid) != entry:
                 continue
-            if before != (
-                state.get("cursor"),
-                state.get("full"),
-                state.get("export_id"),
-                state.get("deferred"),
+            if (
+                enriched
+                or reimport_uid
+                or before
+                != (
+                    state.get("cursor"),
+                    state.get("full"),
+                    state.get("export_id"),
+                    state.get("deferred"),
+                )
             ):
                 repo.put(NS, uid, state)
             done += 1
@@ -228,16 +249,25 @@ def sync():
     return {"summary": summary}
 
 
-def discover(state):
+def discover(state, owned=None, rules=None):
     artists, albums, tracks = Counter(), Counter(), Counter()
     rows = {}
+    matched = ignored = unidentified = 0
     for t in state.get("tracks", {}).values():
         artist, album = t["artist"], t["album"]
         artists[artist] += t["plays"]
         tracks[artist + " — " + t["title"]] += t["plays"]
-        if not album:
+        if album:
+            albums[artist + " — " + album] += t["plays"]
+        if rules and not rules.allows(t):
+            ignored += 1
             continue
-        albums[artist + " — " + album] += t["plays"]
+        if owned and owned(t):
+            matched += 1
+            continue
+        if not album:
+            unidentified += 1
+            continue
         key = (normalize(artist), normalize(album))
         row = rows.setdefault(
             key,
@@ -252,7 +282,8 @@ def discover(state):
                 provider="ListenBrainz",
             ),
         )
-        row["tracks"].append(t["title"])
+        if t["title"] not in row["tracks"]:
+            row["tracks"].append(t["title"])
         row["plays"] += t["plays"]
         row["first"] = min(t["first"], row["first"])
         row["last"] = max(t["last"], row["last"])
@@ -261,6 +292,11 @@ def discover(state):
         if t.get("release"):
             row["artwork"] = "https://coverartarchive.org/release/" + t["release"] + "/front-250"
     stats = dict(
+        total_tracks=len(state.get("tracks", {})),
+        matched=matched,
+        ignored=ignored,
+        unidentified=unidentified,
+        missing=0,
         plays=sum(artists.values()),
         artists=artists.most_common(5),
         albums=albums.most_common(5),
