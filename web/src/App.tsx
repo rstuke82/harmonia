@@ -9,6 +9,7 @@ import { RequestAlbumLabel, CanRequest, CanPlaylists } from './Auth';
 import { PendingRequests } from './Discover';
 import TextPlaylist from './TextPlaylist';
 import PlaylistEditor from './PlaylistEditor';
+import ListeningHistory from './ListeningHistory';
 import ListenBrainz from './ListenBrainz';
 import SharedPlaylists from './SharedPlaylists';
 import ManualMatches from './ManualMatches';
@@ -64,7 +65,7 @@ const currentRoute = () => {
     if (key.startsWith('spotify:') || key.startsWith('apple:') || key.startsWith('applemusic:'))
       return `playlist/${encodeURIComponent(key)}`;
   } catch {}
-  if (raw.split('/')[0] === 'listening') return 'discover';
+
   return raw.startsWith('dashboard') ? (raw.endsWith('/add') ? 'playlists/add' : 'discover') : raw || 'discover';
 };
 const link = (key: string) => `#playlist/${encodeURIComponent(key)}`;
@@ -361,6 +362,7 @@ export default function App() {
             </button>
           </div>
         )}
+        {page === 'listening' && <ListeningHistory key={route + account?.id} missing={route === 'listening/missing'} />}
         {page === 'discover' && <Discover key={route} initialQuery={decodeURIComponent(route.slice(9))} />}
         {page === 'users' && admin && <Users />}
         {page === 'issues' &&

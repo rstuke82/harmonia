@@ -174,6 +174,12 @@ Saved inventory keeps normal browsing from requiring a full live scan. After add
 
 Issues provides diagnostic findings for review. An association problem, partial import, or duplicate candidate is evidence to investigate rather than permission to remove music.
 
+### Listening History
+
+Open **Listening History** from the sidebar or **More** on mobile. Browse plays, tracks, albums, artists and missing albums. Select an artist or album to see its tracks. Search and date filters update the totals. Dates use your browser’s local calendar. The Missing tab includes albums awaiting approval or acquisition. Requesting music always requires a separate review.
+
+After upgrading to Build 136, the next sync starts rebuilding individual timestamps for listeners with tokens. Keep syncing until the export completes. Username-only accounts can only recover recent timestamps. Older saved totals can cover more plays than the timeline. A normalized artist, album and title at the same Unix second count as one listen. Every account has its own indexed SQLite cache in the configuration directory. The page shows the file size. This cache is separate from the regular backup archive and rebuilds on sync if missing. Radio failures can include the artist name in job logs.
+
 ### Set up Discover
 
 1. In **Settings → Services → ListenBrainz**, enter a separate ListenBrainz username for each listener. Keep the country setting for Apple Music charts.

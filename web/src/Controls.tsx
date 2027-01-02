@@ -2,6 +2,11 @@ import { useEffect, useRef, useState, useLayoutEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 export function Icon({ name }: { name: string }) {
   const paths: Record<string, any> = {
+    listening: (
+      <>
+        <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2" />
+      </>
+    ),
     discover: (
       <>
         <circle cx="12" cy="12" r="9" />

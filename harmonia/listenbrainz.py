@@ -57,6 +57,10 @@ def add(state, listen):
     if not artist or not title:
         return
     key = json.dumps([normalize(v) for v in (artist, album, title)], ensure_ascii=False)
+    stamps = state.setdefault("_events", {}).setdefault(key, set())
+    if stamp in stamps:
+        return
+    stamps.add(stamp)
     track = state.setdefault("tracks", {}).setdefault(
         key, dict(artist=artist, album=album, title=title, plays=0, first=stamp, last=stamp)
     )
@@ -229,6 +233,8 @@ def update(entry, state):
 
 
 def sync(reimport_uid=None):
+    from . import listen_events
+
     repo = accounts.root_repository()
     users = sources.listeners()
     failures = []
@@ -238,6 +244,20 @@ def sync(reimport_uid=None):
             continue
         try:
             state = cached(repo, uid, entry)
+            rebuild = not listen_events.available(repo, uid, state)
+            if rebuild:
+                state.pop("timeline", None)
+                if entry.get("token") and state.get("full"):
+                    state.setdefault("reimport", time.time())
+                elif not entry.get("token") and state.get("cursor"):
+                    state.pop("full", None)
+                    # Retrieve recent timestamps without duplicating legacy totals.
+                    recent_state = {"username": state["username"]}
+                    cursor = state["cursor"]
+                    for listen in recent(entry, count=1000):
+                        if int(listen["listened_at"]) <= cursor:
+                            add(recent_state, listen)
+                    state["_events"] = recent_state.get("_events", {})
             before = (
                 (
                     state.get("cursor"),
@@ -267,7 +287,9 @@ def sync(reimport_uid=None):
             if sources.settings()["mapping"].get(uid) != entry:
                 continue
             if (
-                enriched
+                rebuild
+                or not state.get("timeline")
+                or enriched
                 or reimport_uid
                 or before
                 != (
@@ -278,7 +300,7 @@ def sync(reimport_uid=None):
                 )
             ):
                 with phase("Saving listens"):
-                    repo.put(NS, uid, state)
+                    listen_events.save(repo, uid, state, NS)
             done += 1
             if state.get("deferred"):
                 deferred += 1
@@ -321,6 +343,8 @@ def discover(state, owned=None, rules=None):
                 artist=artist,
                 album=album,
                 tracks=[],
+                top_song="",
+                top_plays=0,
                 plays=0,
                 first=t["first"],
                 last=t["last"],
@@ -328,6 +352,8 @@ def discover(state, owned=None, rules=None):
                 provider="ListenBrainz",
             ),
         )
+        if t["plays"] > row["top_plays"]:
+            row.update(top_song=t["title"], top_plays=t["plays"])
         if t["title"] not in row["tracks"]:
             row["tracks"].append(t["title"])
         row["plays"] += t["plays"]

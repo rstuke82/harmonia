@@ -307,7 +307,7 @@ function CandidateArtwork({ src, label }: { src?: string; label: string }) {
   );
 }
 
-function LibraryLink({ row, close, submit }: { row: any; close: () => void; submit: (target: any) => void }) {
+export function LibraryLink({ row, close, submit }: { row: any; close: () => void; submit: (target: any) => void }) {
   const [rows, setRows] = useState<any[]>([]),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(''),

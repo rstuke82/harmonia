@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.136 · Beta
+
+- Browse ListenBrainz history by play, track, album or artist. Search, filter dates, review missing albums and open Plex or the album request dialog.
+- Rebuild individual timestamps on the next token-backed export and keep saved totals available during import.
+- Show recommendations, new releases and trending albums before history on Discover. Open all missing albums and prefill requests with the most-played missing song.
+- Try up to six Radio artists for three usable results. Continue after isolated server errors and pause on rate limits, access failures or three consecutive service failures.
+
 ## 1.0.0.135 · Beta
 
 - Use the required ListenBrainz Radio artist prompt syntax. Continue with other artists after a rejected prompt and isolate rate limits and service failures by account.

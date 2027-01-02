@@ -21,11 +21,11 @@ class HistoryTests(unittest.TestCase):
         self.assertFalse(owned(dict(song, title="Other", recording=GID)))
         self.assertFalse(owned(dict(song, title="Song (live)")))
         state = {}
-        for title in ["Song", "Other", "Missing", "Missing"]:
+        for stamp, title in enumerate(["Song", "Other", "Missing", "Missing"], 10):
             lb.add(
                 state,
                 dict(
-                    listened_at=10,
+                    listened_at=stamp,
                     track_metadata=dict(
                         artist_name="Singer", track_name=title, release_name="Album"
                     ),

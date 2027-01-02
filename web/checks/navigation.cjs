@@ -17,6 +17,19 @@ function harness(name,e,imports,props={},component='default'){let cursor=0,value
  const d=harness('Suggestions.tsx',de,{'./api':{request:req,savedPath:api.savedPath},'./Auth':{useAccount:()=>({admin:true})}});d.render();await flush();d.render();
  de.window.dispatchEvent(new de.CustomEvent('saved-view-updated',{detail:{path:'/api/library'}}));assert.equal(calls.length,1);
  de.window.dispatchEvent(new de.CustomEvent('saved-view-updated',{detail:{path:'/api/discover/suggestions'}}));assert.equal(calls.length,2);d.unmount();
+ // Listening History opens missing albums and drills into the exact artist and album.
+ const he=env(),readsHistory=[];
+ he.setTimeout=fn=>{fn();return 1};
+ const historyPage=harness('ListeningHistory.tsx',he,{'./Auth':{useAccount:()=>({id:'1',admin:true})},'./api':{request:async path=>{readsHistory.push(new URL(path,he.location.origin).searchParams);return {connected:true,full:true,stats:{plays:2,tracks:1,artists:1,missing:1},total:1,rows:[{artist:'Artist',album:'Greatest Hits',title:'Song',status:'missing',plays:2,missing:1,track_count:1,first:100,last:101,availability:'Not Available'}]}}}},{missing:true});
+ historyPage.render();await flush();historyPage.render();
+ assert.equal(readsHistory[0].get('view'),'missing');
+ assert.ok(historyPage.find(n=>n.props?.children==='Request Album'));
+ historyPage.find(n=>n.props?.children==='Greatest Hits').props.onClick();
+ historyPage.render();await flush();
+ assert.equal(readsHistory[1].get('artist'),'Artist');
+ assert.equal(readsHistory[1].get('album'),'Greatest Hits');
+ assert.equal(readsHistory[1].get('status'),'missing');
+ historyPage.unmount();
  // Playlist badge is independent of download counts, and disappears at zero.
  const pe=env(),props={page:'discover',admin:true,jobs:[],health:{},readyCount:2};
  const navReady=harness('AppNavigation.tsx',pe,{'./Auth':{getAccount:()=>({admin:true})},'./LidarrRequests':{useLidarrRequests:()=>[]},'./requestPresentation':{requestBadge:()=>({count:0})}},props,'DesktopNavigation');

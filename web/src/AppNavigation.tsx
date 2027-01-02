@@ -16,6 +16,7 @@ export const destinations = (admin: boolean) => {
   const user = getAccount();
   return [
     'discover',
+    'listening',
     'library',
     ...(admin || user?.can_library_issues ? ['issues'] : []),
     'playlists',
@@ -25,7 +26,13 @@ export const destinations = (admin: boolean) => {
   ];
 };
 const label = (p: string) =>
-  p === 'issues' ? 'Issues' : p === 'settings/users' ? 'Users' : p[0].toUpperCase() + p.slice(1);
+  p === 'listening'
+    ? 'Listening History'
+    : p === 'issues'
+      ? 'Issues'
+      : p === 'settings/users'
+        ? 'Users'
+        : p[0].toUpperCase() + p.slice(1);
 const selected = (p: string, page: string) =>
   p === 'playlists'
     ? ['playlists', 'playlist'].includes(page)

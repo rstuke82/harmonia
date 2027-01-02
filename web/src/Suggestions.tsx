@@ -150,7 +150,7 @@ export default function Suggestions({
           </div>
         </details>
       )}
-      {[listened, 'Recommended for you', 'New releases', 'Explore new artists', 'Trending now'].map((section) => {
+      {['Recommended for you', 'New releases', 'Trending now', listened, 'Explore new artists'].map((section) => {
         const rows =
             data?.rows.filter(
               (a: any) => a.section === section && !hidden[identity(a)] && (section !== listened || a.plays >= minimum),
@@ -172,6 +172,7 @@ export default function Suggestions({
                       ))}
                     </select>
                   </label>
+                  <a href="#listening/missing">View all</a>
                   <RefreshRecommendations history />
                 </>
               )}
@@ -253,7 +254,7 @@ export default function Suggestions({
                     {a.requestable ? (
                       <button
                         disabled={user?.lidarr_enabled === false || (!user?.can_request && !user?.admin)}
-                        onClick={() => onRequest({ title: '', artist: a.artist, album: a.album })}
+                        onClick={() => onRequest({ title: a.top_song || '', artist: a.artist, album: a.album })}
                       >
                         Request Album
                       </button>

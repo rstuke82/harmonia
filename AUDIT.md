@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.135
+# Audit status — build 1.0.0.136
+
+## Build 136
+
+Checked imported timeline replacement, duplicate listens, date boundaries, account isolation, album drill-down and Radio fallback with local fixtures. Real ListenBrainz export completeness, live Radio results and disk usage depend on each account.
 
 ## Build 135
 

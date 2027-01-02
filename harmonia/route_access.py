@@ -87,6 +87,7 @@ MEMBER_ROUTES = {
     ("POST", "/api/shared-playlists/{key}/subscribe"),
     ("POST", "/api/playlists/{key:path}/recreate"),
     ("GET", "/api/discover/suggestions"),
+    ("GET", "/api/listenbrainz/history"),
     ("GET", "/api/requests-user/album-status/{album_id}"),
     ("GET", "/api/requests-user/search-settings"),
     ("POST", "/api/requests-user/search-jobs"),

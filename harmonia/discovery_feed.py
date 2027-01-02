@@ -134,14 +134,19 @@ def rank(history, catalog, charts, cfg, mode, lookup, related, rules=None):
     for artist in seeds[:6]:
         recommend(artist, artist)
     if cfg["listenbrainz_token"]:
-        for seed in seeds[:3]:
+        successful = 0
+        for seed in seeds[:6]:
+            artists = related(seed, mode)
+            if not artists:
+                continue
+            successful += 1
             possible = (
-                a
-                for a in related(seed, mode)
-                if rules.artist(a, known.get(normalize(a), {}).get("mbid"))
+                a for a in artists if rules.artist(a, known.get(normalize(a), {}).get("mbid"))
             )
             for name in list(possible)[:2]:
                 recommend(name, seed, True)
+            if successful == 3:
+                break
     for artist in seeds[6:]:
         recommend(artist, artist)
     local = defaultdict(list)
@@ -296,10 +301,11 @@ def refresh():
 
     radio_errors = 0
 
-    def radio_failed(exc):
-        nonlocal radio_errors
+    def radio_failed(artist, exc):
+        nonlocal radio_errors, consecutive
         radio_errors += 1
         status = exc.status if isinstance(exc, sources.ServiceError) else None
+        consecutive = 0 if status == 400 else consecutive + 1
         if status == 400:
             reason = (
                 "invalid artist prompt"
@@ -307,6 +313,9 @@ def refresh():
                 else "artist request rejected"
             )
             detail = f"HTTP 400 ({reason}). Trying remaining artists."
+        elif status not in (401, 403, 429) and consecutive < 3:
+            reason = f"HTTP {status}" if status else type(exc).__name__
+            detail = reason + ". Trying remaining artists."
         else:
             # Respect rate limits and authentication errors for this account only.
             radio_failures.add("ListenBrainz")
@@ -315,20 +324,30 @@ def refresh():
             if reason:
                 detail += f" ({reason})"
             detail += ". Pausing radio lookups for this account."
-        jobs.output(f"ListenBrainz Radio · {detail} Using saved results when available.")
+        safe_name = " ".join(artist.replace(entry["token"], "[redacted]").split())[:100]
+        jobs.output(
+            f"ListenBrainz Radio · {safe_name} · {detail} Using saved results when available."
+        )
 
     def related(artist, mode):
+        def fetch():
+            nonlocal consecutive
+            artists = sources.radio(artist, mode, entry["token"])
+            consecutive = 0
+            return artists
+
         return cache(
             repo,
             "ListenBrainz",
             (uid, artist, mode),
             7 * DAY,
-            lambda: sources.radio(artist, mode, entry["token"]),
+            fetch,
             radio_failures,
-            on_error=radio_failed,
+            on_error=lambda exc: radio_failed(artist, exc),
         )
 
     for user in users:
+        consecutive = 0
         radio_failures = set()
         errors_before = radio_errors
         uid = str(user["id"])
@@ -407,20 +426,7 @@ def refresh():
     }
 
 
-def suggestions():
-    repo = accounts.root_repository()
-    user = accounts.actor() or {}
-    uid = str(user.get("id", ""))
-    cfg = sources.settings()
-    feed = repo.load_one("discovery_feed", uid, {})
-    if feed.get("revision") != cfg["revision"]:
-        feed = {"rows": []}
-    entry = cfg["mapping"].get(uid)
-    rules = Rules()
-    state = lb.cached(repo, uid, entry)
-    from .history_matching import library_matcher
-
-    listened, stats = lb.discover(state, library_matcher() if state.get("tracks") else None, rules)
+def request_index(repo):
     pending = repo.load("pending_requests")
     from .lidarr import config
     from .lidarr_requests import server_id
@@ -441,6 +447,24 @@ def suggestions():
         (normalize(a.get("artist") or ""), normalize(a.get("title") or ""))
         for a in pending.values()
     }
+    return active, active_names, pending_ids, pending_names
+
+
+def suggestions():
+    repo = accounts.root_repository()
+    user = accounts.actor() or {}
+    uid = str(user.get("id", ""))
+    cfg = sources.settings()
+    feed = repo.load_one("discovery_feed", uid, {})
+    if feed.get("revision") != cfg["revision"]:
+        feed = {"rows": []}
+    entry = cfg["mapping"].get(uid)
+    rules = Rules()
+    state = lb.cached(repo, uid, entry)
+    from .history_matching import library_matcher
+
+    listened, stats = lb.discover(state, library_matcher() if state.get("tracks") else None, rules)
+    active, active_names, pending_ids, pending_names = request_index(repo)
     rows = []
     eligible = [
         r
@@ -496,6 +520,9 @@ def suggestions():
 
 
 def register(app):
+    from . import listen_browser
+
+    listen_browser.register(app)
     sources.register(app)
 
     @saved(
