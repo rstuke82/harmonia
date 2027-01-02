@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.135 · Beta
+
+- Use the required ListenBrainz Radio artist prompt syntax. Continue with other artists after a rejected prompt and isolate rate limits and service failures by account.
+- Report failed Radio lookups separately in Refresh Discover and keep cached results available.
+
 ## 1.0.0.134 · Beta
 
 - Combine automatic missing-track rechecks per account. Space routine runs three hours apart and group confirmed imports over five minutes. Manual rechecks bypass these waits.

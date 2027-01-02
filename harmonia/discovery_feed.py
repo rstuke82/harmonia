@@ -25,16 +25,19 @@ from .album_apple_artwork import artwork as apple_artwork
 DAY = 86400
 
 
-def cache(repo, service, key, ttl, fetch, failures, *, allow_fetch=True):
+def cache(repo, service, key, ttl, fetch, failures, *, allow_fetch=True, on_error=None):
     cache_id = hashlib.sha256(f"{service}:{key}".encode()).hexdigest()
     old = repo.load_one("discovery_cache", cache_id, {})
     if time.time() - old.get("at", 0) < ttl or service in failures or not allow_fetch:
         return old.get("rows", [])
     try:
         rows = fetch()
-    except Exception:
-        failures.add(service)
-        jobs.output(f"{service} unavailable. Keeping any saved results.")
+    except Exception as exc:
+        if on_error:
+            on_error(exc)
+        else:
+            failures.add(service)
+            jobs.output(f"{service} unavailable. Keeping any saved results.")
         return old.get("rows", [])
     repo.put("discovery_cache", cache_id, {"at": time.time(), "rows": rows})
     return rows
@@ -291,6 +294,29 @@ def refresh():
             allow_fetch=budget > 0,
         )
 
+    radio_errors = 0
+
+    def radio_failed(exc):
+        nonlocal radio_errors
+        radio_errors += 1
+        status = exc.status if isinstance(exc, sources.ServiceError) else None
+        if status == 400:
+            reason = (
+                "invalid artist prompt"
+                if getattr(exc, "prompt_rejected", False)
+                else "artist request rejected"
+            )
+            detail = f"HTTP 400 ({reason}). Trying remaining artists."
+        else:
+            # Respect rate limits and authentication errors for this account only.
+            radio_failures.add("ListenBrainz")
+            reason = {401: "check token", 403: "check access", 429: "rate limited"}.get(status)
+            detail = f"HTTP {status}" if status else type(exc).__name__
+            if reason:
+                detail += f" ({reason})"
+            detail += ". Pausing radio lookups for this account."
+        jobs.output(f"ListenBrainz Radio · {detail} Using saved results when available.")
+
     def related(artist, mode):
         return cache(
             repo,
@@ -298,10 +324,13 @@ def refresh():
             (uid, artist, mode),
             7 * DAY,
             lambda: sources.radio(artist, mode, entry["token"]),
-            failures,
+            radio_failures,
+            on_error=radio_failed,
         )
 
     for user in users:
+        radio_failures = set()
+        errors_before = radio_errors
         uid = str(user["id"])
         entry = cfg["mapping"].get(uid, {})
         state = lb.cached(repo, uid, entry)
@@ -348,7 +377,11 @@ def refresh():
                     or {}
                 )
             row["apple_fallback"] = artist_art[artist].get(normalize(row.get("album")), "")
-        if not rows and previous.get("revision") == cfg.get("revision") and failures:
+        if (
+            not rows
+            and previous.get("revision") == cfg.get("revision")
+            and (failures or radio_errors > errors_before)
+        ):
             retained += 1
             if not history:
                 continue
@@ -369,6 +402,7 @@ def refresh():
     return {
         "summary": f"Refreshed Discover for {len(users) - retained} accounts."
         + (f" Kept {retained} saved feeds." if retained else "")
+        + (f" ListenBrainz Radio lookups failed: {radio_errors}." if radio_errors else "")
         + (" Unavailable: " + ", ".join(sorted(failures)) if failures else "")
     }
 

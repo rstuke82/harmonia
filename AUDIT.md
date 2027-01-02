@@ -1,4 +1,8 @@
-# Audit status — build 1.0.0.134
+# Audit status — build 1.0.0.135
+
+## Build 135
+
+Verified Radio prompts, HTTP 400 handling, account isolation after HTTP 429, and sanitized diagnostics with simulated responses. Live token validation remains untested.
 
 ## Build 134
 

@@ -204,7 +204,49 @@ class DiscoveryTests(unittest.TestCase):
         with patch.object(src, "read", return_value=data) as read:
             self.assertEqual(src.radio("Source", "hard", "secret"), ["Other"])
             self.assertEqual(read.call_args.args[2], {"Authorization": "Token secret"})
-            self.assertEqual(read.call_args.kwargs, {"prompt": "artist:Source", "mode": "hard"})
+            self.assertEqual(read.call_args.kwargs, {"prompt": "artist:(Source)", "mode": "hard"})
+
+    def test_radio_failure_scope(self):
+        for uid, entry in self.cfg["mapping"].items():
+            entry["token"] = "secret" + uid
+        self.repo.put("discovery_settings", "services", self.cfg)
+        tracks = {
+            a: dict(artist=a, title="Song", album="Album", last=1, plays=1)
+            for a in ("311", "Taylor Swift", "Linkin Park")
+        }
+        bad = Mock(status_code=400)
+        bad.json.return_value = {"error": "LB Radio generation failed: cannot parse prompt: secret"}
+        ok = Mock(status_code=200)
+        ok.json.return_value = {
+            "payload": {"jspf": {"playlist": {"track": [{"creator": "Other"}]}}}
+        }
+        with (
+            patch.object(feed, "Config"),
+            patch.object(feed.inventory, "current", return_value=({}, {})),
+            patch.object(src, "charts", return_value=[]),
+            patch.object(feed, "albums", return_value=[]),
+            patch.object(lb, "cached", return_value={"tracks": tracks}),
+            patch.object(
+                src.network, "get", side_effect=[bad, Mock(status_code=429), ok, ok, ok]
+            ) as get,
+        ):
+            summary = feed.refresh()["summary"]
+        self.assertIn("Radio lookups failed: 2", summary)
+        self.assertNotIn("Unavailable", summary)
+        self.assertEqual(
+            [c.kwargs["params"]["prompt"] for c in get.call_args_list],
+            [
+                "artist:(311)",
+                "artist:(Taylor Swift)",
+                "artist:(311)",
+                "artist:(Taylor Swift)",
+                "artist:(Linkin Park)",
+            ],
+        )
+        logs = str(jobs.output.call_args_list)
+        self.assertIn("invalid artist prompt", logs)
+        self.assertIn("rate limited", logs)
+        self.assertNotIn("secret", logs)
 
     def test_ranking_and_radio_opt_in(self):
         related = Mock(return_value=["New"])

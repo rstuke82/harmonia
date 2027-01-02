@@ -81,7 +81,19 @@ def read(url, service, headers=None, **params):
         _safe_path="/1/user/.../listens" if service == "ListenBrainz" and "/user/" in url else None,
     )
     if response.status_code != 200:
-        raise ServiceError(service, response.status_code)
+        error = ServiceError(service, response.status_code)
+        if url.endswith("/explore/lb-radio") and response.status_code == 400:
+            # Classify the response without storing arbitrary provider text or user data.
+            try:
+                body = response.json()
+            except ValueError:
+                body = {}
+            if (
+                isinstance(body, dict)
+                and "cannot parse prompt" in str(body.get("error", "")).lower()
+            ):
+                error.prompt_rejected = True
+        raise error
     return response.json()
 
 
@@ -107,7 +119,7 @@ def radio(artist, mode, token):
         "https://api.listenbrainz.org/1/explore/lb-radio",
         "ListenBrainz",
         {"Authorization": "Token " + token},
-        prompt="artist:" + artist,
+        prompt=f"artist:({artist})",
         mode=mode,
     )["payload"]["jspf"]
     result = []
